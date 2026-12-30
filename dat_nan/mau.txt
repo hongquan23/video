@@ -1,0 +1,16 @@
+TÊN: Nhân viên của năm
+VAI: Ếch = nhân viên mới, giọng Quốc Tuấn; Sếp = giám đốc, giọng Phạm Tuyên
+BIỂN: CÔNG TY VÔ TRI
+
+CẢNH: văn phòng | Ếch
+Ếch (tự tin, chỉ tay): Cả công ty này, em là người chăm nhất.
+Sếp: Thế báo cáo hôm qua đâu?
+Ếch (ngạc nhiên): Báo cáo nào ạ?
+[Ếch: ngồi, suy nghĩ]
+Ếch (suy nghĩ, ngồi): À, cái báo cáo mà em quên chưa làm.
+Sếp: Cậu có biết hôm nay là hạn cuối không?
+Ếch (buồn, ôm đầu): Em biết. Nên hôm qua em mới lo quá, em đi ngủ sớm.
+[Im lặng hai giây. Hai mắt từ từ lệch ra hai bên.]
+Ếch (vô tri, vẫy tay): Sếp ơi, em xin tăng lương.
+
+KẾT: Chăm nhất. Là chăm ngủ.

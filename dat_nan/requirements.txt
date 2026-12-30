@@ -1,0 +1,5 @@
+numpy
+scipy
+opencv-python-headless<5
+pillow
+faster-whisper
