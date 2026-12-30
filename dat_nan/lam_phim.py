@@ -9,7 +9,7 @@ import cv2, glob, http.server, json, os, re, shutil, subprocess, sys, tempfile, 
 import numpy as np
 from multiprocessing import Pool
 O = os.path.dirname(os.path.abspath(__file__)); GOC = os.path.dirname(O); sys.path[:0] = [O, os.path.join(GOC, 'ke_chuyen')]
-import dao_dien as dd, kich_ban, nhan_vat
+import dao_dien as dd, kich_ban, nhan_vat, noi
 from dao_dien import FPS, V3
 from PIL import Image, ImageDraw, ImageFont
 FF = os.environ.get('FFMPEG', 'ffmpeg'); PHONG = f'{GOC}/engine/assets/fonts/Montserrat.ttf'; KHUC = float(os.environ.get('GIAY_KHUC', '2')); W, H = 1080, 1920; log = lambda *a: print(*a, flush=True)
@@ -31,14 +31,14 @@ def ve_phong(P, ds, thu):
         con = [i for i in ds if not os.path.exists(f'{thu}/{i:05d}.png')]
         if not con: break
         K = []
-        for i in con: m = dd.may(P, i / FPS); K.append(dict(i=i, C=m['C'].tolist(), M=[*m['r'], *m['u'], *(-m['f'])], tn=m['tn'], ph=m['ph'], sk=m['sk'], toi=m['toi'], ngoi=m['ngoi'], w=1080 if m['sac'] else 720))
+        for i in con: m = dd.may(P, i / FPS); s = dd.cu_luc(P, i / FPS); K.append(dict(i=i, canh=s['canh'], bien=s['bien'], mau=noi.mau(s['canh'], s['buoi'], P['tong']), C=m['C'].tolist(), M=[*m['r'], *m['u'], *(-m['f'])], tn=m['tn'], ph=m['ph'], sk=m['sk'], toi=m['toi'], ngoi=m['ngoi'], w=1080 if m['sac'] else 720))
         xong = threading.Event(); nhip = [time.time() + 180]; loi = []
         class X(http.server.BaseHTTPRequestHandler):
             def log_message(s, *a): pass
             def gui(s, b, t='text/html; charset=utf-8'): s.send_response(200); s.send_header('Content-Type', t); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
             def do_GET(s):
                 if s.path == '/': s.gui(open(f'{O}/phong.html', 'rb').read())
-                elif s.path == '/khung': s.gui(json.dumps({'bien': P['bien'], 'ds': K}).encode(), 'application/json')
+                elif s.path == '/khung': s.gui(json.dumps({'ds': K}).encode(), 'application/json')
                 elif s.path == '/font': s.gui(open(PHONG, 'rb').read(), 'font/ttf')
                 else:
                     if s.path.startswith('/loi'): loi.append(urllib.parse.unquote(s.path[5:])[:600])
@@ -51,7 +51,7 @@ def ve_phong(P, ds, thu):
         sv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), X); threading.Thread(target=sv.serve_forever, daemon=True).start(); hs = tempfile.mkdtemp(prefix='datnan_'); co, mt = bo_ve()
         p = subprocess.Popen([tim_chrome(), '--headless=new', f'--user-data-dir={hs}', '--no-first-run', '--no-sandbox', '--ignore-gpu-blocklist', '--disable-extensions', '--window-size=400,400', *co, f'http://127.0.0.1:{sv.server_address[1]}/'], env=mt, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         while not xong.wait(1):
-            if time.time() - nhip[0] > 90 or p.poll() is not None: loi.append('trình duyệt đứng im hoặc tự tắt'); break
+            if time.time() - nhip[0] > 150 or p.poll() is not None: loi.append('trình duyệt đứng im hoặc tự tắt'); break
         p.terminate()
         try: p.wait(10)
         except Exception: p.kill()
@@ -76,11 +76,11 @@ def chuan_bi(du_lieu, thu):
     B['den'] = (np.interp(r, [460, 760, 1000, 1500, 2150], [1.02, .90, .70, .60, .50])[:, None, None] * np.interp(c, [360, 620, 862, 1100, 1360], [.62, .95, 1.05, .95, .62])[None, :, None] * np.array([.90, .98, 1.04])).astype(np.float32); B['doc'] = np.linspace(1, .8, H, dtype=np.float32)[:, None, None]
 def chieu(m, p): d = np.asarray(p, float) - m['C']; z = d @ m['f']; return W / 2 + H / 2 * (d @ m['r']) / (z * m['tn']), H / 2 - H / 2 * (d @ m['u']) / (z * m['tn'])
 def ech(j, toi):  # nhân vật đã phủ ánh sáng
-    ts, rung = dd.dien(B['P'], j, lambda t: B['mieng'][min(len(B['mieng']) - 1, int(t * 24))]); khoa = json.dumps(ts, sort_keys=True) + str(toi)
+    ts, rung = dd.dien(B['P'], j, lambda t: B['mieng'][min(len(B['mieng']) - 1, int(t * 24))]); khoa = json.dumps(ts, sort_keys=True); buoi = dd.cu_luc(B['P'], j / FPS)['buoi']; khoa += str(toi) + buoi
     if B['j'] != khoa:
         r = nhan_vat.ve(**ts); a = r[..., 3]; w, h = B['w'], B['h']
         if toi: r[..., :3] *= B['den']; v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 0], [0, 1, 15]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 4) * a)[..., None] * np.float32([95, 120, 130])
-        else: r[..., :3] *= B['nang']; v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 13], [0, 1, 10]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 5) * a)[..., None] * np.float32([48, 78, 98])
+        else: r[..., :3] *= B['nang'] * np.float32(noi.ECH[buoi]); v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 13], [0, 1, 10]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 5) * a)[..., None] * np.float32([48, 78, 98])
         B['j'] = khoa; B['r'] = r
     return B['r'], rung
 def chu(F, cau, y, co=60, mau=(255, 255, 255), mo=1., day=5, net=700):

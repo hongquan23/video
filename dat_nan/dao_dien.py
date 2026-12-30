@@ -1,33 +1,38 @@
 """Đạo diễn: xếp giờ từng nhịp, chọn góc máy và ánh sáng, cho biết ở giây t nhân vật và máy quay ra sao."""
 import numpy as np
+import noi as noi_
 from kich_ban import chia
 from nhan_vat import MAT, ss, tron
 FPS = 24; V3 = lambda *a: np.array(a, float); lp = lambda a, b, k: np.asarray(a, float) * (1 - k) + np.asarray(b, float) * k; em = lambda t, a, b: float(ss(a, b, t))
 # mỗi dáng cần bề ngang bao nhiêu (tâm, nửa rộng) để tay không bị cắt
 RONG = dict(dung=(0, .55), vay=(-.15, .70), goi=(-.05, .60), om=(0, .69), chi=(-.20, .76), ngoi=(0, .58))
+LUI = 1.6  # máy lùi ra bao nhiêu: 1 = Ếch cao 70% khung hình, 1.3 = 55%, 1.6 = 45%
 def xep(kb, dai):
     """dai: độ dài từng câu nói (giây) theo thứ tự. Trả về phim: T, noi, cu (cú máy), sub, am."""
-    N = kb['nhip']; t = 1.35; j = 0; S = []; P = dict(noi=[], cu=S, am=[], sub=[]); toi = 0; dem = 0; truoc = None; coi = [n for n in N if n['k'] != 'canh']
+    N = kb['nhip']; t = 1.35; j = 0; S = []; P = dict(noi=[], cu=S, am=[], sub=[]); toi = 0; dem = 0; truoc = None; coi = [n for n in N if n['k'] != 'canh']; o = (0, 'sang'); moi_noi = False
     if not coi: raise RuntimeError('Kịch bản chưa có câu nào để diễn. Hãy xem kịch bản mẫu.')
     if coi[0]['k'] == 'chuong': t = .3
     for i, n in enumerate(N):
-        if n['k'] == 'canh': toi = 0; truoc = None; t += .3; continue
-        sau = next((x for x in N[i + 1:] if x['k'] != 'canh'), None); dau = not S; cuoi = sau is None; m = n.get('mat'); d = n['dang']; moi = None
+        if n['k'] == 'canh':
+            toi = 0; truoc = None; cu_ = o; o = (n['canh'], n['buoi']); moi_noi = moi_noi or bool(S) and o != cu_; t += .3 if S else 0; continue
+        sau = next((x for x in N[i + 1:] if x['k'] != 'canh'), None); dau = not S; cuoi = sau is None; t += .9 if moi_noi else 0; m = n.get('mat'); d = n['dang']; moi = None
         if n['k'] == 'noi':
             x = dai[j]; j += 1; a = t; b = a + x; hoi = sau and sau['k'] == 'noi' and n['ai'] == sau['ai'] == 'ech' and n['dang'] == sau['dang'] == 'goi'  # chờ đầu dây bên kia nói
             P['noi'].append((a, j - 1, n['ai'], d == 'goi' and n['ai'] == 'khac')); P['sub'].append((a, b, n['loi'], j - 1, n['ai'])); t = b + (.95 if hoi else .32); d0 = a - (.12 if not hoi else .25)
             if n['ai'] != 'ech' and S: m = S[-1]['mat'] if S[-1]['mat'] in ('buon', 'do') else 'ngo'
             m = m or 'thuong'
         else: a = t; b = a + n['dai']; t = b + .05; d0 = a
+        if moi_noi: d0 = a - 1.05  # sang nơi khác: cho xem phòng một nhịp rồi mới nói
         if m not in ('votri', 'buon', 'do', 'canloi') or n['k'] == 'chuong': toi = 0
         # chọn cú máy
         k = n['k']
         if k == 'chuong': c = 'dt'; toi = 0; P['am'].append(('chuong', a))
         elif dau: c = 'mo'
+        elif moi_noi and k == 'noi' and not (cuoi and m == 'votri'): c = 'rong'
         elif k == 'lang' and not n.get('nhe') and (m == 'votri' or (sau and sau.get('mat') == 'votri')): c = 'roi'
         elif cuoi and k == 'noi' and (m in ('votri', 'buon', 'canloi') or toi): c = 'cau'
         elif k == 'lang': c = 'can' if d in ('dung', 'goi', 'ngoi') and m in ('do', 'votri', 'canloi') else 'cham'
-        elif m == 'ngac': c = 'gian' if truoc != 'gian' and b - a > 1.2 and not any(q['c'] == 'gian' for q in S[-5:]) else 'dap'
+        elif m == 'ngac' and sum(q['c'] in ('gian', 'dap') for q in S) < 2: c = 'gian' if truoc != 'gian' and b - a > 1.2 and not any(q['c'] == 'gian' for q in S[-5:]) else 'dap'
         elif m == 'nghi': c = 'vong'
         elif m in ('nghiem', 'gian', 'tutin') and truoc != 'thap': c = 'thap'
         elif m == 'buon': c = 'cao' if truoc != 'cao' else 'cham'
@@ -36,15 +41,16 @@ def xep(kb, dai):
         else: L = ('truot', 'tay', 'cham', 'can', 'vong2'); dem += 1; c = next(x for x in L[dem % 5:] + L if x != truoc)
         bat = toi; toi = 1 if c == 'roi' else toi
         lia = bool(S) and k == 'noi' and not toi and c in ('tay', 'truot', 'cham', 'rong') and (S[-1]['mat'] == 'nghi' or (len(S) % 5 == 4 and S[-1]['c'] not in ('dt', 'mo'))) and d0 - S[-1]['t0'] > 1
+        if moi_noi: lia = True
         if S: S[-1]['t1'] = d0; S[-1]['lia_ra'] = lia
         if lia: P['am'].append(('gio', d0 - .32))
         if c == 'gian': P['am'].append(('rung', a + .1, b - a + .4))
         if c == 'dap': P['am'].append(('dap', a + (b - a) * .45))
         if c == 'roi': P['am'] += [('tat', a + .55)] + [('de', a + q) for q in (1.0, 1.65, 2.3) if a + q < b]
-        S.append(dict(c=c, t0=d0 if S else 0., t1=None, a=a, b=b, dang=d, mat=m, k=k, ai=n.get('ai'), toi=2 if c == 'roi' and not bat else toi, lia_vao=lia, lia_ra=False, dau=1 if len(S) % 2 else -1, lech=c == 'roi' and (sau or {}).get('mat') == 'votri' or m == 'votri' and c == 'roi')); truoc = c
+        moi_noi = False; S.append(dict(canh=o[0], buoi=o[1], bien=kb['bien'] or noi_.BIEN[o[0]], c=c, t0=d0 if S else 0., t1=None, a=a, b=b, dang=d, mat=m, k=k, ai=n.get('ai'), toi=2 if c == 'roi' and not bat else toi, lia_vao=lia, lia_ra=False, dau=1 if len(S) % 2 else -1, lech=c == 'roi' and (sau or {}).get('mat') == 'votri' or m == 'votri' and c == 'roi')); truoc = c
     K0 = t + .15; P['T'] = K0 + (2.3 if kb['ket'] else .9); S[-1]['t1'] = P['T']
     if kb['ket']: P['ket'] = (K0, P['T'] - .15, kb['ket'])
-    P['am'].append(('dan_mo', .15)) if S[0]['c'] == 'mo' else 0; P['am'].append(('dan_ket', K0 - .1)); P['kieu_ket'] = S[-1]['mat']; P['bien'] = kb['bien']; return P
+    P['am'].append(('dan_mo', .15)) if S[0]['c'] == 'mo' else 0; P['am'].append(('dan_ket', K0 - .1)); P['kieu_ket'] = S[-1]['mat']; P['tong'] = noi_.tong(kb['ten']); return P
 def phu_de(P, song, sr):  # chia phụ đề, mốc dời về chỗ giọng nghỉ
     R = []
     for a, b, loi, i, ai in P['sub']:
@@ -75,6 +81,7 @@ def may(P, t):
     elif c == 'dap': q = em(t, a + (b - a) * .4, a + (b - a) * .4 + .33); C, G, tn = dat(2.3, lp(hh, .74, q), 0, 1.55, lp(cx, 0, q), lp(ty, 1.63, q)); C = C + rung_tay(t, .5)
     elif c == 'roi': q = min(1, (t - t0) / L); C = lp((0, 1.42, 6.3), (0, 1.50, 5.05), q * q * (3 - 2 * q)); G = lp((0, 1.12, Z), (0, 1.38, Z), q); tn = .42
     else: q = em(t, t0, t1 + .6); C = lp((g * .25, 1.75, 5.7), (g * .95, 2.95, 6.75), q); G = lp((cx * .5, 1.05, Z), (0, 1.10, 2.75), q); tn = .42 * max(1, hh / 1.28)
+    tn = tn * (1 if c == 'dt' else 1 + (LUI - 1) * (.6 if c in ('can', 'dap', 'gian', 'vong') else .75 if c in ('roi', 'cau') else em(t, .55, 2.35) if c == 'mo' else 1))  # cảnh sát mặt lùi ít hơn
     mb = 0
     if c in ('truot', 'tay', 'vong2'): C = C + rung_tay(t, .6)
     if s['lia_ra'] and t > t1 - .26: w = em(t, t1 - .26, t1); yaw = -1.25 * w * w; mb = w

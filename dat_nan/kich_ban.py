@@ -1,5 +1,6 @@
 """Kịch bản chữ -> danh sách nhịp phim (câu nói, chuông, im lặng, hành động) + lời cảnh báo cho người viết."""
 import re, unicodedata
+import noi as noi_
 bo = lambda s: ' '.join(re.sub(r'[^\w\s]', ' ', unicodedata.normalize('NFC', s).lower()).split())
 co = lambda t, L: any(f' {x} ' in f' {t} ' for x in L)
 MAT = [('votri', ['vô tri', 'ngố', 'ngáo', 'lú', 'mắt lệch', 'lệch', 'ngây ngô']), ('canloi', ['cạn lời', 'chán', 'chịu thua', 'ngán', 'liếc']), ('do', ['đơ', 'đứng hình', 'ngẩn', 'não trống', 'tỉnh bơ', 'lạnh', 'vô cảm']),
@@ -28,11 +29,11 @@ def chia(chu, n=5):  # phụ đề: ngắt theo dấu câu rồi theo số chữ
     G = []
     for x in R:  # mẩu một, hai chữ thì dồn vào mẩu trước, trừ câu cảm như "Dạ?"
         if G and len(x.split()) <= 2 and G[-1][-1] not in '.!?…' and len((G[-1] + x).split()) <= n + 1: G[-1] += ' ' + x
-        elif G and len(G[-1].split()) <= 2 and G[-1][-1] in ',;:' and len((G[-1] + ' ' + x).split()) <= n + 1: G[-1] += ' ' + x  # "À," không đứng một mình
+        elif G and len(G[-1].split()) <= 2 and G[-1][-1] in ',;:' and len((G[-1] + ' ' + x).split()) <= n + 1 + (len(G[-1].split()) == 1): G[-1] += ' ' + x  # "À," không đứng một mình
         else: G.append(x)
     return G or [chu]
 def doc(s, chon=''):  # chon: giọng của Ếch chọn trên web, thắng giọng ghi trong kịch bản
-    kb = {'ten': 'Phim đất nặn', 'nhip': [], 'ket': '', 'bao': [], 'bien': 'CÔNG TY VÔ TRI', 'bai': ''}; N, bao = kb['nhip'], kb['bao']; ech = set(); giong = {}; dang = None; tiep = 0
+    kb = {'ten': 'Phim đất nặn', 'nhip': [], 'ket': '', 'bao': [], 'bien': '', 'bai': ''}; N, bao = kb['nhip'], kb['bao']; ech = set(); giong = {}; dang = None; tiep = 0
     D = [x.strip() for x in unicodedata.normalize('NFC', s).replace('\r', '').split('\n')]; coten = any(re.match(r'^[^:\[\]]{1,30}(\([^)]*\))?\s*:\s*\S', x) and not re.match(r'^(TÊN|VAI|CẢNH|KẾT|BIỂN|NHẠC|BÀI ĐĂNG)\b', x, re.I) for x in D)
     def la_ech(t): return bo(t) in ech or co(bo(t), ECH)
     def them(chu, ngoac, ten, nguoi):
@@ -59,11 +60,11 @@ def doc(s, chon=''):  # chon: giọng của Ếch chọn trên web, thắng gi�
                     if co(bo(a + ' ' + b), ECH): ech.add(bo(a))
                     if g: giong[bo(a)] = g[1].strip()
             elif k == 'CẢNH':
-                noi, _, ng = v.partition('|'); dang = None
-                if not co(bo(noi), ['văn phòng', 'công ty', 'cơ quan']): bao.append(f'Chưa có cảnh "{noi.strip()}", tạm dùng văn phòng')
+                noi, _, ng = v.partition('|'); dang = None; ca, bu, muc = noi_.tim(bo(noi), co)
+                if muc: bao.append(f'Chưa có cảnh "{noi.strip()}", tạm dùng {noi_.TEN[ca]}')
                 for x in ng.split(','):
                     if x.strip() and not la_ech(x): bao.append(f'Chưa có hình nhân vật "{x.strip()}", chỉ nghe tiếng')
-                if N: N.append(dict(k='canh'))
+                N.append(dict(k='canh', canh=ca, buoi=bu))
             continue
         m = re.match(r'^\[(.+?)\]?$', l)
         if m:
@@ -81,5 +82,4 @@ def doc(s, chon=''):  # chon: giọng của Ếch chọn trên web, thắng gi�
         else:
             for x in re.findall(r'[^.!?…]+[.!?…]*', l):
                 if re.search(r'\w', x): them(x, None, None, 'ech')
-    while N and N[0]['k'] == 'canh': N.pop(0)
     return kb

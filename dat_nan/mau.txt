@@ -2,7 +2,7 @@ TÊN: Nhân viên của năm
 VAI: Ếch = nhân viên mới, giọng Quốc Tuấn; Sếp = giám đốc, giọng Phạm Tuyên
 BIỂN: CÔNG TY VÔ TRI
 
-CẢNH: văn phòng | Ếch
+CẢNH: văn phòng, sáng | Ếch
 Ếch (tự tin, chỉ tay): Cả công ty này, em là người chăm nhất.
 Sếp: Thế báo cáo hôm qua đâu?
 Ếch (ngạc nhiên): Báo cáo nào ạ?
