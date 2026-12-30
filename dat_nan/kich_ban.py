@@ -28,6 +28,7 @@ def chia(chu, n=5):  # phụ đề: ngắt theo dấu câu rồi theo số chữ
     G = []
     for x in R:  # mẩu một, hai chữ thì dồn vào mẩu trước, trừ câu cảm như "Dạ?"
         if G and len(x.split()) <= 2 and G[-1][-1] not in '.!?…' and len((G[-1] + x).split()) <= n + 1: G[-1] += ' ' + x
+        elif G and len(G[-1].split()) <= 2 and G[-1][-1] in ',;:' and len((G[-1] + ' ' + x).split()) <= n + 1: G[-1] += ' ' + x  # "À," không đứng một mình
         else: G.append(x)
     return G or [chu]
 def doc(s, chon=''):  # chon: giọng của Ếch chọn trên web, thắng giọng ghi trong kịch bản

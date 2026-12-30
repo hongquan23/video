@@ -18,19 +18,21 @@ def nap():
     t = ANH['dung'][0][880 - Y0:970 - Y0, 760 - X0:960 - X0]; TIN['van'] = cv2.resize(t / cv2.GaussianBlur(t, (0, 0), 30), (190, 190), interpolation=cv2.INTER_CUBIC)
 def tron(k):  # mắt lệch dần sang vô tri
     b = MAT['votri']; n = tuple(tuple(p * (1 - k) + q * k for p, q in zip(x, y)) for x, y in zip(((4, 0), (-4, 0)), b[3])); c = float(ss(.35, 1, k)); return (0, 0), 0, 0, n, 10 + 70 * c, 110 + 200 * c, 0, .85 + .15 * k
-def ve(dang='dung', mat='thuong', mo=0., rong=.5, chop=(0, 0), ngh=0., bep=0., vay=0., lech=None):
+def ve(dang='dung', mat=MAT['thuong'], mo=0., rong=.5, chop=(0, 0), ngh=0., bep=0., vay=0.):  # mat: bộ 8 số như trong MAT, pha được giữa hai vẻ mặt
     nap(); X0, Y0, W, H, GX, GY = (TIN[k] for k in ('X0', 'Y0', 'W', 'H', 'GX', 'GY')); q, a = ANH[dang]; q = q.copy(); A = a; da = TIN['da'][dang]
-    li, xe, low, nh, cong, nr, sn, ct = MAT[mat] if lech is None else tron(lech); r = 95; y, x = np.mgrid[-r:r, -r:r].astype(np.float32); d = np.hypot(x, y); vong = np.clip((91 - d) / 2.5, 0, 1)
+    li, xe, low, nh, cong, nr, sn, ct = mat; r = 95; y, x = np.mgrid[-r:r, -r:r].astype(np.float32); d = np.hypot(x, y); vong = np.clip((91 - d) / 2.5, 0, 1)
     for i, (ex, ey) in enumerate(TIN['mat']):
-        cx, cy = ex - X0, ey - Y0; px, py = int(cx + nh[i][0]), int(cy + nh[i][1]); r0 = int(32 * ct); t = cv2.resize(TIN['trong'], (2 * r0, 2 * r0), interpolation=cv2.INTER_AREA); v, u = np.mgrid[-r0:r0, -r0:r0] + .5
+        cx, cy = ex - X0, ey - Y0; fx, fy = cx + nh[i][0], cy + nh[i][1]; px, py = int(fx), int(fy); r0 = 34; T = TIN['trong']; k = 64 * ct / T.shape[1]; lx, ly = r0 + fx - px, r0 + fy - py  # đặt tròng lệch được từng phần điểm ảnh, liếc không bị khựng
+        t = cv2.warpAffine(T, np.float32([[k, 0, lx - 32 * ct + k / 2 - .5], [0, k, ly - 32 * ct + k / 2 - .5]]), (2 * r0, 2 * r0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); v, u = np.mgrid[0:2 * r0, 0:2 * r0] + .5; u, v = u - lx, v - ly
         m = np.clip((27.5 * ct - np.hypot(u, v)) / 2, 0, 1)[..., None]; z = q[py - r0:py + r0, px - r0:px + r0]; z[:] = z * (1 - m) + t * m; L = max(li[i], chop[i]); trong = (1 if i == 0 else -1) * x / r
         def mi(up, e, sg):
             nz = np.sqrt(np.clip(1 - (d / (r + 14)) ** 2, 0, 1)); p = np.float32(da[i]) * TIN['van'] * (.80 + .22 * nz - .07 * y / r)[..., None]; dv = sg * (e - y); p = p * (1 - .30 * np.exp(-((dv - 2) / 3.2) ** 2) + .10 * np.exp(-((dv - 11) / 6) ** 2))[..., None]
             z = q[cy - r:cy + r, cx - r:cx + r]; z *= 1 - (np.exp(-np.clip(-dv, 0, 99) / 8) * vong * (dv < 0) * .42)[..., None]; z[:] = z * (1 - up[..., None]) + p * up[..., None]
-        if L > .02: e = -88 + L * 176 + (1 - (x / r) ** 2) * 9 * (1 - L) + xe * trong * 26 * (1 - chop[i]); mi(np.clip((e - y) / 2.5 + .5, 0, 1) * vong, e, 1)
-        if low > .02 and chop[i] < .5: e = 102 - low * 176 - (1 - (x / r) ** 2) * 10; mi(np.clip((y - e) / 2.5 + .5, 0, 1) * vong, e, -1)
+        if L > .002: e = -88 - 22 * (1 - ss(0, .06, L)) + L * 176 + (1 - (x / r) ** 2) * 9 * (1 - L) + xe * trong * 26 * (1 - chop[i]); mi(np.clip((e - y) / 2.5 + .5, 0, 1) * vong, e, 1)
+        lo = low * (1 - chop[i])
+        if lo > .01: e = 102 - lo * 176 - (1 - (x / r) ** 2) * 10; mi(np.clip((y - e) / 2.5 + .5, 0, 1) * vong, e, -1)
     # miệng
-    mx, my = 862, (800 if cong > 0 else 838) - cong * .55; op = sn * (.75 + .25 * mo) if sn else mo * 66; n2 = nr if sn else nr * (1 + (rong - .5) * .22 * min(1, mo * 3)); k0, k1 = 320, 700; bd = slice(k0, k1); gy = GY[bd]; gx = GX[bd]
+    mx, my = 862, 838 - 38 * float(ss(-4, 4, cong)) - cong * .55; ha_ = min(1, sn / 54); op = sn * (.75 + .25 * mo) + (1 - ha_) * mo * 66; n2 = nr * (1 + (1 - ha_) * (rong - .5) * .22 * min(1, mo * 3)); k0, k1 = 320, 700; bd = slice(k0, k1); gy = GY[bd]; gx = GX[bd]
     if op > 1:  # cằm hạ theo
         ha = .42 * op * np.exp(-((gx - mx) / 260) ** 2) * ss(my - 10, my + 90, gy) * (1 - ss(960, 1075, gy)); mapy = (gy - Y0 - ha).astype(np.float32); mapx = (gx - X0).astype(np.float32); q[bd] = cv2.remap(q, mapx, mapy, cv2.INTER_LINEAR); A = a.copy(); A[bd] = cv2.remap(a, mapx, mapy, cv2.INTER_LINEAR)
     s = slice(int(my - 130 - Y0), int(my + 230 - Y0)), slice(int(mx - n2 - 60 - X0), int(mx + n2 + 60 - X0)); gx, gy = GX[s], GY[s]; u = (gx - mx) / n2; U = np.clip(1 - u * u, 0, 1); md = my + cong * (1 - u * u); dl = op * U ** .55
@@ -42,7 +44,7 @@ def ve(dang='dung', mat='thuong', mo=0., rong=.5, chop=(0, 0), ngh=0., bep=0., v
     trong = np.float32([34, 20, 58]) * (.55 + .55 * v) if op > 5 else np.full(z.shape, (20, 34, 26), np.float32)
     if op > 9: ly = (gy - (my + cong + op * .72)) / (op * .42); l = np.clip((1 - ((gx - mx) / (n2 * .52)) ** 2 - ly * ly) * 5, 0, 1)[..., None]; trong = trong * (1 - l) + np.float32([112, 104, 212]) * (.74 + .26 * np.clip(-ly, 0, 1)[..., None]) * l
     q[s] = z * (1 - tg) + trong * tg; R = np.dstack([q * A[..., None], A]).astype(np.float32)
-    if dang == 'vay' and vay:  # cẳng tay là lớp riêng, quay quanh khuỷu
+    if dang == 'vay':  # cẳng tay là lớp riêng, quay quanh khuỷu
         k = (1 - ss(1086, 1100, GY)) * (GX < 447); lop = R * k[..., None]; R = R * (1 - (1 - ss(1058, 1074, GY)) * (GX < 447))[..., None]; lop = cv2.warpAffine(lop, cv2.getRotationMatrix2D((392 - X0, 1080 - Y0), vay, 1), (W, H)); R = R * (1 - lop[..., 3:]) + lop
     if dang == 'goi':  # điện thoại nằm sau bàn tay
         t = slice(180, 640), slice(260, 560); x, y = GX[t] - 452, GY[t] - 782; c, i = np.cos(.13), np.sin(.13); x, y = c * x - i * y, i * x + c * y; qx, qy = np.abs(x) - 40, np.abs(y) - 114; d = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - 26

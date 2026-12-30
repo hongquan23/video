@@ -75,7 +75,7 @@ def chuan_bi(du_lieu, thu):
     c, r = np.arange(w) + X0, np.arange(h) + Y0; B['nang'] = (np.interp(c, [380, 700, 1000, 1340], [1.10, 1.06, .90, .66])[None, :, None] * np.array([.93, .97, 1.03])).astype(np.float32)
     B['den'] = (np.interp(r, [460, 760, 1000, 1500, 2150], [1.02, .90, .70, .60, .50])[:, None, None] * np.interp(c, [360, 620, 862, 1100, 1360], [.62, .95, 1.05, .95, .62])[None, :, None] * np.array([.90, .98, 1.04])).astype(np.float32); B['doc'] = np.linspace(1, .8, H, dtype=np.float32)[:, None, None]
 def chieu(m, p): d = np.asarray(p, float) - m['C']; z = d @ m['f']; return W / 2 + H / 2 * (d @ m['r']) / (z * m['tn']), H / 2 - H / 2 * (d @ m['u']) / (z * m['tn'])
-def ech(j, toi):  # nhân vật đã phủ ánh sáng, dùng chung cho 2 khung liền nhau
+def ech(j, toi):  # nhân vật đã phủ ánh sáng
     ts, rung = dd.dien(B['P'], j, lambda t: B['mieng'][min(len(B['mieng']) - 1, int(t * 24))]); khoa = json.dumps(ts, sort_keys=True) + str(toi)
     if B['j'] != khoa:
         r = nhan_vat.ve(**ts); a = r[..., 3]; w, h = B['w'], B['h']
@@ -98,7 +98,7 @@ def khung(i):
         G = nhoe(N, L[k + 1] * q); w = np.clip((c - L[k]) / (L[k + 1] - L[k]), 0, 1)[..., None]; Q = Q * (1 - w) + G * w
     if q != 1: Q = cv2.resize(Q, (W, H), interpolation=cv2.INTER_LINEAR)
     else: Q = Q.copy()
-    r, rung = ech(i // 2, m['toi']); rx = np.cross((0, 1, 0), m['C'] - V3(0, m['C'][1], 2.85)); rx /= np.linalg.norm(rx); mp = .001148; w, h = B['w'], B['h']
+    r, rung = ech(i, m['toi']); rx = np.cross((0, 1, 0), m['C'] - V3(0, m['C'][1], 2.85)); rx /= np.linalg.norm(rx); mp = .001148; w, h = B['w'], B['h']
     goc = [V3(rung * .0014, 0, 2.85) + rx * (x + B['X0'] - 862) * mp + V3(0, 1, 0) * (2150 - y - B['Y0']) * mp for x, y in ((0, 0), (w, 0), (w, h), (0, h))]; ds = np.float32([chieu(m, p) for p in goc]); x0, y0 = np.floor(np.maximum(ds.min(0) - 30, 0)).astype(int); x1, y1 = np.ceil(np.minimum(ds.max(0) + 30, (W, H))).astype(int)
     if x1 > x0 + 2 and y1 > y0 + 2:
         si = float(np.linalg.norm(ds[1] - ds[0])) / w; R = cv2.GaussianBlur(r, (0, 0), .5 / si) if si < .7 else r; f = cv2.warpPerspective(R, cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), ds - np.float32([x0, y0])), (int(x1 - x0), int(y1 - y0)), flags=cv2.INTER_LINEAR); f = nhoe(f, float(min(nh(np.float32(m['de'])), 12)))
@@ -171,8 +171,11 @@ def ghep(tam, out):
     if thieu: raise RuntimeError(f'Thiếu {len(thieu)} khúc hình, hãy bấm dựng lại.')
     ten = re.sub(r'[^a-z0-9]+', '_', unicodedata.normalize('NFD', d['kb']['ten'].lower().replace('đ', 'd')).encode('ascii', 'ignore').decode()).strip('_')[:50] or 'phim'; open(f'{tam}/ds.txt', 'w').write(''.join(f"file 'hinh_{k:03d}.mp4'\n" for k in range(n))); vd = f'{out}/{ten}.mp4'
     subprocess.run([FF, '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', f'{tam}/ds.txt', '-i', f'{tam}/tieng.m4a', '-map', '0:v', '-map', '1:a', '-c', 'copy', '-shortest', '-movflags', '+faststart', vd], check=True)
-    S = d['P']['cu']; uu = ['votri', 'ngac', 'gian', 'buon', 'tutin', 'canloi', 'nghi', 'vui']; s = min((s for s in S if s['c'] not in ('dt',) and s['t1'] - s['t0'] > .7) or S, key=lambda s: (uu.index(s['mat']) if s['mat'] in uu else 9, s['toi'] > 0)); t = s['t0'] + (s['t1'] - s['t0']) * .72
-    co_sub = [q for q in d['sub'] if q[0] <= t < q[1]]; t = co_sub[0][1] + .02 if co_sub and co_sub[0][1] + .05 < s['t1'] else t; b = subprocess.run([FF, '-v', 'error', '-ss', f'{t:.2f}', '-i', vd, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-'], capture_output=True).stdout; F = cv2.imdecode(np.frombuffer(b, np.uint8), 1); w = d['kb']['ten'].split(); k = -(-len(w) // 2) if len(d['kb']['ten']) > 14 else len(w)
+    def trong_(s):  # giây đẹp nhất của cú máy: không dính phụ đề, không lúc màn hình đang sáng dần hay tối dần
+        lo, hi = max(s['t0'] + .3, 2.2), min(s['t1'] - .06, d['T'] - .7); g = s['t0'] + (s['t1'] - s['t0']) * .72; L = [x for x in np.arange(lo, hi, .04) if not any(a - .04 <= x < b + .04 for a, b, *_ in d['sub'])]; return min(L, key=lambda x: abs(x - g)) if L else None
+    S = d['P']['cu']; uu = ['votri', 'ngac', 'gian', 'buon', 'tutin', 'canloi', 'nghi', 'vui']; C = sorted([s for s in S if s['c'] != 'dt' and s['t1'] - s['t0'] > .7] or S, key=lambda s: (uu.index(s['mat']) if s['mat'] in uu else 9, s['toi'] > 0)); s = next((s for s in C if trong_(s) is not None), None); dinh = s is None; s = s or C[0]; t = min(s['t0'] + (s['t1'] - s['t0']) * .72, d['T'] - .8) if dinh else trong_(s)
+    b = subprocess.run([FF, '-v', 'error', '-ss', f'{t:.2f}', '-i', vd, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-'], capture_output=True).stdout; F = cv2.imdecode(np.frombuffer(b, np.uint8), 1); w = d['kb']['ten'].split(); k = -(-len(w) // 2) if len(d['kb']['ten']) > 14 else len(w)
+    if dinh: F[1640:1760] = cv2.GaussianBlur(F[1500:1824], (0, 0), 45)[140:260]  # xoá phụ đề dưới tên phim
     F[1540:1824] = (F[1540:1824] * np.linspace(1, .35, 284)[:, None, None]).astype(np.uint8); chu(F, (' '.join(w[:k]) + ('\n' + ' '.join(w[k:]) if w[k:] else '')).upper(), 1600, 118, (255, 226, 92), 1, 11, 900); cv2.imencode('.jpg', F, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tofile(f'{out}/bia_doc.jpg')
     return {'ok': True, 'loai': 'anime', 'che': 'datnan', 'kieu': 'datnan', 'title': d['kb']['ten'], 'seconds': round(d['T'], 1), 'file': ten + '.mp4', 'co_doc': True, 'canh_bao': d['kb']['bao'][:30], 'bai': d['kb']['bai'][:3000], 'doc_chua_ro': d['doc_chua_ro'], 'cau_mat_tieng': d['cau_mat_tieng'], 'chua_kiem_giong': d['chua_kiem_giong'], 'phut_dung': round((time.time() - d['t0']) / 60, 1), 'script': d['job']['script']}
 def thu(s, ra):

@@ -1,7 +1,7 @@
 """Đạo diễn: xếp giờ từng nhịp, chọn góc máy và ánh sáng, cho biết ở giây t nhân vật và máy quay ra sao."""
 import numpy as np
 from kich_ban import chia
-from nhan_vat import ss
+from nhan_vat import MAT, ss, tron
 FPS = 24; V3 = lambda *a: np.array(a, float); lp = lambda a, b, k: np.asarray(a, float) * (1 - k) + np.asarray(b, float) * k; em = lambda t, a, b: float(ss(a, b, t))
 # mỗi dáng cần bề ngang bao nhiêu (tâm, nửa rộng) để tay không bị cắt
 RONG = dict(dung=(0, .55), vay=(-.15, .70), goi=(-.05, .60), om=(0, .69), chi=(-.20, .76), ngoi=(0, .58))
@@ -81,17 +81,29 @@ def may(P, t):
     if s['lia_vao'] and t < t0 + .28: w = 1 - em(t, t0, t0 + .28); yaw = 1.25 * w * w; mb = w
     f = G - C; f /= np.linalg.norm(f); c_, s_ = np.cos(yaw), np.sin(yaw); f = V3(c_ * f[0] + s_ * f[2], f[1], -s_ * f[0] + c_ * f[2]); r = np.cross(f, (0, 1, 0)); r /= np.linalg.norm(r); u = np.cross(r, f); q = np.deg2rad(ro); r, u = r * np.cos(q) + u * np.sin(q), u * np.cos(q) - r * np.sin(q); de = float((V3(0, 1.4, Z) - C) @ f)
     toi = (1. if t > a + .55 else 0.) if s['toi'] == 2 else float(s['toi']); return dict(C=C, r=r, u=u, f=f, tn=float(tn), ph=ph, sk=float(sk), toi=toi, sac=int(sac), ngoi=int(s['dang'] == 'ngoi'), fc=float(fc) if fc else de, mb=mb, de=de)
+PHA = np.array([1, 3, 4, 3, 1]) / 12  # đổi vẻ mặt trong khoảng 0,2 giây
+def y_dinh(P, t, noi):
+    """Vẻ mặt và độ nghiêng muốn có ở giây t (chưa pha): 12 số của MAT rồi tới độ nghiêng."""
+    s = cu_luc(P, t); m = s['mat']; b = None; ngh = 0
+    if s['c'] == 'dt': m, ngh = ('giat', 0) if t < s['a'] + .42 else ('ngo', -3)
+    elif s['c'] == 'roi' and s['lech']: b = tron(float(ss(s['a'] + 1.0, max(s['a'] + 1.6, s['b'] - .35), t))); ngh = 3.5 * float(ss(s['b'] - 1, s['b'] - .4, t))
+    else: ngh = {'nghi': -3, 'ngo': -2.5, 'votri': 2, 'canloi': 2.5, 'ngac': 1}.get(m, 0) + (2.4 if m == 'vui' else 1.8) * np.sin(t * (7.5 if m == 'vui' else 5)) * noi
+    li, xe, low, nh, cong, nr, sn, ct = b or MAT[m]; q = int(t / 1.1); lx, ly = ((0, 0), (9, 0), (0, 0), (-8, 2), (0, 0), (5, -5))[(q * 5 + q // 6) % 6] if b is None and m not in ('votri', 'do', 'giat', 'ngac') else (0, 0)  # thỉnh thoảng liếc nhẹ
+    return np.array([*li, xe, low, nh[0][0] + lx, nh[0][1] + ly, nh[1][0] + lx, nh[1][1] + ly, cong, nr, sn, ct, ngh], float)
 def dien(P, i, mieng):
-    """Nhân vật ở hình thứ i (12 hình/giây): tham số cho nhan_vat.ve + độ rung ngang (điểm ảnh)."""
-    t = i / 12; s = cu_luc(P, t); mo, ro = mieng(t); d, m = s['dang'], s['mat']; ngh = vay = rung = 0; lech = None; noi = mo > .05; u = t - s['t0']
-    k = int(t / 2.7); h = (k * 7919 % 13) / 13; q = t - (k * 2.7 + .4 + 1.5 * h); chop = 1. if 0 <= q < .16 and u > .3 else 0.; chop = (chop, 1. if m == 'votri' and .42 <= q < .58 else 0. if m == 'votri' else chop)
-    if s['c'] == 'dt':
-        if t < s['a'] + .42: m = 'giat'; rung = 6 if i % 2 else -6
-        else: m = 'ngo'; ngh = -3
-    elif s['c'] == 'roi' and s['lech']: lech = float(ss(s['a'] + 1.0, max(s['a'] + 1.6, s['b'] - .35), t)); ngh = 3.5 * float(ss(s['b'] - 1, s['b'] - .4, t)); chop = (1., 1.) if .55 <= t - s['a'] < .72 else (0., 0.)
-    else:
-        ngh = {'nghi': -3, 'ngo': -2.5, 'votri': 2, 'canloi': 2.5, 'ngac': 1}.get(m, 0) + (2.2 if m == 'vui' else 1.6) * np.sin(t * (9 if m == 'vui' else 6)) * noi
-        if d == 'om' and (noi or m == 'ngac'): rung = 3 if i % 2 else -3
-        if d == 'vay' and (t < s['b'] + .3): vay = (0, -9, -17, -9)[(i // 2 if m == 'votri' else i) % 4]
-    bep = .045 if 0 <= u < .08 else -.02 if .08 <= u < .17 else .005 * np.sin(t * 3.2) + .010 * mo; f = lambda x, n: round(float(x), n)
-    return dict(dang=d, mat=m, mo=f(mo, 2), rong=f(ro, 1), chop=chop, ngh=f(ngh, 1), bep=f(bep, 3), vay=vay, lech=None if lech is None else f(lech, 2)), rung
+    """Nhân vật ở khung thứ i (24 hình/giây): tham số cho nhan_vat.ve + độ rung ngang (điểm ảnh)."""
+    t = i / FPS; s = cu_luc(P, t); d, m = s['dang'], s['mat']; vay = rung = 0; u = t - s['t0']; h = 1 / FPS
+    mo, ro = (sum(w * mieng(max(0, t + q * h))[k] for q, w in ((-1, .22), (0, .56), (1, .22))) for k in (0, 1)); noi = lambda x: min(1, 5 * sum(mieng(max(0, x + q * h))[0] for q in range(-3, 4)) / 7)
+    v = sum(w * y_dinh(P, max(0, t - q * h), noi(max(0, t - q * h))) for q, w in enumerate(PHA)); ngh = v[12] + .7 * np.sin(t * 1.35 + .6)
+    def nhay(q): return float(ss(0, .08, q) * (1 - ss(.12, .24, q)))  # chớp mắt: khép nhanh, mở chậm hơn
+    k = int(t / 2.7); z = (k * 7919 % 13) / 13; q = t - (k * 2.7 + .4 + 1.5 * z); chop = (nhay(q),) * 2
+    if m == 'votri': chop = (chop[0], nhay(q - .26))
+    if s['c'] == 'roi' and s['lech']: chop = (nhay(t - s['a'] - .5),) * 2
+    if s['c'] == 'dt' and t < s['a'] + .42: rung = 6 * np.sin(2 * np.pi * 6 * (t - s['a']))
+    if d == 'om' and (m == 'ngac' or noi(t) > .05): rung = 3 * np.sin(2 * np.pi * 6 * t) * (1 if m == 'ngac' else noi(t))
+    if d == 'vay': vay = -8.5 * (1 - np.cos(2 * np.pi * (1.3 if m == 'votri' else 2.1) * u)) * (1 - float(ss(s['b'] + .1, s['b'] + .7, t)))
+    # đổi dáng: nhún xuống trước, bật lên sau rồi tắt dần, để mắt không thấy ảnh bị thay
+    j = P['cu'].index(s); doi = lambda a, b: .055 if 0 <= a and b < len(P['cu']) and P['cu'][a]['dang'] != P['cu'][b]['dang'] else 0.
+    bep = doi(j - 1, j) * np.exp(-u * 8) * np.cos(u * 20) + doi(j, j + 1) * float(ss(s['t1'] - .15, s['t1'], t)) + .008 * np.sin(t * 2.5) + .012 * mo; f = lambda x, n: round(float(x), n)
+    v = [f(x, 3) for x in v]; mat = ((v[0], v[1]), v[2], v[3], ((v[4], v[5]), (v[6], v[7])), v[8], v[9], v[10], v[11])
+    return dict(dang=d, mat=mat, mo=f(mo, 3), rong=f(ro, 2), chop=[f(x, 3) for x in chop], ngh=f(ngh, 2), bep=f(bep, 4), vay=f(vay, 2)), rung
