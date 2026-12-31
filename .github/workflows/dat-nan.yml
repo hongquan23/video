@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/venv
-          key: dn-venv-${{ runner.os }}-py312-${{ hashFiles('dat_nan/requirements.txt') }}-v1
+          key: dn-venv-${{ runner.os }}-py312-${{ hashFiles('dat_nan_3d/requirements.txt') }}-v1
       - name: Nho mo hinh giong doc
         uses: actions/cache@v4
         with:
@@ -57,7 +57,7 @@ jobs:
         if: steps.venv.outputs.cache-hit != 'true'
         run: |
           python -m venv ~/venv
-          ~/venv/bin/pip install -r dat_nan/requirements.txt
+          ~/venv/bin/pip install -r dat_nan_3d/requirements.txt
           ~/venv/bin/pip install vieneu==3.8.7 tokenizers==0.22.2 huggingface-hub==1.33.0 --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Doc loi
         env:
@@ -65,7 +65,7 @@ jobs:
           SO_LUOT: "2"
         run: |
           printf '%s' "$JOB" > job.json
-          ~/venv/bin/python -u dat_nan/lam_phim.py --giong job.json tam
+          ~/venv/bin/python -u dat_nan_3d/lam_phim.py --giong job.json tam
       - id: viec
         run: |
           echo "viec=$(cat tam/viec.json)" >> "$GITHUB_OUTPUT"
@@ -118,7 +118,7 @@ jobs:
       - name: Ve hinh
         run: |
           # lỡ mất bộ vẽ hoặc bị treo thì vẽ lại khúc này bằng bộ vẽ kia
-          for v in egl vulkan egl; do BO_VE=$v timeout 1100 python3 -u dat_nan/lam_phim.py --phan tam ${{ matrix.k }} && exit 0; echo "Vẽ lại"; pkill -9 -f chrom || true; pkill -9 ffmpeg || true; done; exit 1
+          for v in egl vulkan cpu; do DO_NET=.75 BO_VE=$v timeout 1100 python3 -u dat_nan_3d/lam_phim.py --phan tam ${{ matrix.k }} && exit 0; echo "Vẽ lại"; pkill -9 -f chrom || true; pkill -9 ffmpeg || true; done; exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: hinh-${{ matrix.k }}
@@ -149,7 +149,7 @@ jobs:
           bash .github/cai_goi.sh
           for i in 1 2 3; do timeout 90 pip install -q numpy 'opencv-python-headless<5' pillow --break-system-packages && break; done
           mkdir -p out
-          if [ -f tam/du_lieu.json ]; then python3 -u dat_nan/lam_phim.py --ghep tam out; elif [ -f tam/info.json ]; then cp tam/info.json out/; fi
+          if [ -f tam/du_lieu.json ]; then python3 -u dat_nan_3d/lam_phim.py --ghep tam out; elif [ -f tam/info.json ]; then cp tam/info.json out/; fi
       - name: Dua phim len
         if: always()
         env:

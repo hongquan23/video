@@ -1,0 +1,16 @@
+TÊN: Đi làm đúng giờ
+VAI: Ếch = nhân viên mới; Sếp = capybara, giọng Phạm Tuyên
+
+CẢNH: văn phòng, sáng | Ếch, Sếp
+Sếp (nghiêm túc, chống nạnh): Chín giờ rồi. Ếch đâu?
+Ếch (vui, đi vào): Em chào sếp, em đến sớm nè!
+Sếp (giận, chỉ tay): Tám giờ vào làm. Cậu trễ một tiếng!
+Ếch (suy nghĩ): Dạ không, em sớm cho ngày mai.
+[Sếp: cạn lời, nhấn]
+Sếp (giận, giậm chân): Hôm nay cậu bị trừ lương!
+Ếch (ngạc nhiên, nhấn): Ủa, em có lương hả sếp?
+Ếch (vui, nhảy lên): Trời ơi, em có lương!
+[Im lặng hai giây]
+Sếp (buồn, ngã ngửa, nhấn): Thôi, cậu về đi.
+
+KẾT: Đi làm vì đam mê.

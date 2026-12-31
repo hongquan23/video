@@ -1,0 +1,37 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;overflow:hidden;background:#000;color:#fff}canvas{display:block}</style>
+<script type=importmap>{"imports":{"three":"./web/three.module.js"}}</script>
+<script type=module>
+const say=s=>{document.body.innerText='LOI '+s;return fetch('/loi?'+encodeURIComponent(s))};addEventListener('error',e=>say(e.message+' '+e.filename+':'+e.lineno));addEventListener('unhandledrejection',e=>say(e.reason?.stack??e.reason));
+const T=await import('./web/three.module.js'),{dungPhong,ghe,banDienThoai}=await import('./web/phong.js'),{nap}=await import('./web/nv.js'),{dien}=await import('./web/dien.js');
+const ft=new FontFace('M','url(/font)',{weight:'100 900'});await ft.load();document.fonts.add(ft);
+const K=await(await fetch('/khung')).json(),W=Math.round(1080*K.net/2)*2,H=Math.round(W*16/9);
+const R=new T.WebGLRenderer({preserveDrawingBuffer:true,antialias:false});R.setPixelRatio(1);R.setSize(W,H);R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.02;document.body.append(R.domElement);
+const S=new T.Scene,cam=new T.PerspectiveCamera(30,W/H,.08,30);S.background=new T.Color(0x201812);
+const troi=new T.HemisphereLight(0xffffff,0xffffff,1),nang=new T.DirectionalLight(0xffffff,1),phu=new T.DirectionalLight(0xffffff,1),vien=new T.DirectionalLight(0xffffff,1),den=new T.PointLight(0xffffff,0,0,1.6),roi=new T.SpotLight(0xffe9c8,0,0,.128,.30,0);
+nang.castShadow=true;nang.shadow.mapSize.set(3072,3072);Object.assign(nang.shadow.camera,{left:-3.4,right:3.4,top:3.4,bottom:-3,near:.5,far:14});nang.shadow.radius=5;nang.shadow.normalBias=.014;nang.shadow.bias=-.0005;nang.target.position.set(0,.9,2);
+den.position.set(.75,2.75,4.0);den.castShadow=true;den.shadow.mapSize.set(1024,1024);den.shadow.radius=6;den.shadow.normalBias=.02;den.shadow.bias=-.001;roi.castShadow=true;roi.shadow.mapSize.set(2048,2048);roi.shadow.radius=4;roi.shadow.normalBias=.014;S.add(troi,nang,nang.target,phu,vien,den,roi,roi.target);
+// nền xa mờ theo tiêu cự, quét máy nhoè ngang, sáng loang, viền tối, hạt phim
+const rt=new T.WebGLRenderTarget(W,H,{samples:4,type:T.HalfFloatType,depthTexture:new T.DepthTexture(W,H)});const uP={A:{value:rt.texture},D:{value:rt.depthTexture},N:{value:new T.Vector2(.08,30)},fc:{value:3},k:{value:1},mb:{value:0},g:{value:0},px:{value:new T.Vector2(1/W,1/H)},ti:{value:W/1080}};
+const sau=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:uP,depthTest:false,depthWrite:false,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 v;uniform sampler2D A,D;uniform vec2 N,px;uniform float fc,k,mb,g,ti;
+float z(vec2 u){float d=texture2D(D,u).r;return N.x*N.y/(N.y-d*(N.y-N.x));}float coc(float a){return min(abs(1./max(a,.3)-1./fc)*k,15.);}
+void main(){float z0=z(v),c0=coc(z0);vec3 s=texture2D(A,v).rgb;float w=1.;
+ if(mb>.03){float L=(4.+230.*min(1.,mb*1.5*(1.-mb*.3)))*ti;for(int i=-12;i<=12;i++){if(i==0)continue;s+=texture2D(A,v+vec2(float(i)/24.*L*px.x,0.)).rgb;w+=1.;}}
+ else{float a=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)*6.2832;float R=max(c0,6.);if(c0>.35||coc(z(v+px*4.*ti))>1.5||coc(z(v-px*4.*ti))>1.5)for(int i=0;i<28;i++){float f=sqrt((float(i)+.5)/28.)*R,t=float(i)*2.39996+a*.25;vec2 u=v+f*ti*vec2(cos(t),sin(t))*px;float zi=z(u),ci=coc(zi);float q=smoothstep(f-1.,f+1.,zi>z0+.05?min(ci,c0):ci);s+=texture2D(A,u).rgb*q;w+=q;}}
+ vec3 c=s/w;vec2 e=v*2.-1.;c*=1.-.34*clamp(e.x*e.x*.55+e.y*e.y*.75-.18,0.,1.);gl_FragColor=vec4(c,1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ float r=fract(sin(dot(gl_FragCoord.xy+g*37.,vec2(12.9898,78.233)))*43758.5453);gl_FragColor.rgb+=(r-.5)*.022;}`}));
+const Sp=new T.Scene,Cp=new T.OrthographicCamera(-1,1,1,-1,0,1);Sp.add(sau);
+const NG={},GH={};for(const k in K.vai)if(K.vai[k].some(s=>!s.vang)){NG[k]=await nap(k);S.add(NG[k].m);GH[k]=ghe(S,NG[k].c.ghe);GH[k].visible=false}
+const ban=banDienThoai(S);ban.visible=false;const PH={};let truoc=null,LE=0,GI=[0,'',0];const VT={};const v3=a=>new T.Color(...a),gd=(a,k)=>a.map(x=>x*k);
+const am=(k,t)=>{const M=K.mieng[k],q=j=>{const u=Math.min(M.length-1.001,Math.max(0,t*24+j)),i=Math.floor(u),f=u-i;return[0,1].map(z=>M[i][z]*(1-f)+M[i+1][z]*f)},a=q(-.8),b=q(0),c=q(.8);return[0,1].map(z=>a[z]*.22+b[z]*.56+c[z]*.22)};
+for(const f of K.ds){const kh=[f.canh,f.buoi,f.bien].join('|');if(kh!=truoc){if(truoc)PH[truoc].visible=false;if(!PH[kh])S.add(PH[kh]=dungPhong(f.canh,f.bien,f.mau));PH[kh].visible=true;truoc=kh;nang.shadow.needsUpdate=true}
+ const m=f.mau,mo=f.toi?.09:1,dem=m.DEN,L=Math.hypot(...m.HG);nang.color=v3(gd(m.NG,1/Math.max(...m.NG)));nang.intensity=Math.max(...m.NG)*1.62*mo;nang.position.set(...m.HG.map((x,i)=>x/L*6.5+[0,.9,2][i]));troi.color=v3(gd(m.NT,1/Math.max(...m.NT)));troi.groundColor=v3(gd([.78,.56,.42],dem?.5:1));troi.intensity=Math.max(...m.NT)*2.1*mo;phu.color.set(0xffdcb4);phu.position.set(2.6,1.6,7);phu.target.position.set(0,1,2);phu.intensity=(dem?.12:.62)*mo;vien.color.set(dem?0x86a8ff:0xbfe0ff);vien.position.set(3,3.4,-.6);vien.intensity=(dem?.7:.9)*(f.toi?.8:1);
+ den.color.set(0xffc27a);den.intensity=dem*11*mo;roi.intensity=f.toi*9.5;roi.position.set(f.sx*1.25+.35,5.6,8.2);roi.target.position.set(f.sx,.6,2.85);
+ cam.matrixAutoUpdate=false;cam.matrix.makeBasis(new T.Vector3(...f.r),new T.Vector3(...f.u),new T.Vector3(...f.f).negate()).setPosition(...f.C);cam.matrixWorldNeedsUpdate=true;cam.matrix.decompose(cam.position,cam.quaternion,cam.scale);cam.fov=2*Math.atan(f.tn)*180/Math.PI;cam.updateProjectionMatrix();
+ for(const k in NG){const x=dien(NG[k],K.vai[k],f.t,am(k,f.t));if(x&&x.dung)LE=Math.max(LE,x.lech);if(x)for(const j of['dau','tayP','tayT']){const p=NG[k].X[j].getWorldPosition(new T.Vector3),o=VT[k+j];if(o&&o.i==f.i-1&&K.vai[k].every(s=>Math.abs(s.t0-f.t)>.06||!s.moi)){const d=p.distanceTo(o.p);if(d>GI[0])GI=[d,k+' '+j,f.t]}VT[k+j]={i:f.i,p}}const g=GH[k];g.visible=!!(x&&x.ngoi);if(g.visible){const y=x.P.g.yaw,z=k=='capy'?-.24:-.20;g.position.set(x.P.g.x+Math.sin(y)*z,0,x.P.g.z+Math.cos(y)*z);g.rotation.y=y}}
+ ban.visible=!!f.ph;if(f.ph){ban.position.set(.1+f.sx,0,4.75);ban.userData.dt.position.x=f.sk;ban.userData.dt.rotation.z=f.sk*2.5}
+ uP.fc.value=f.fc;uP.k.value=22*.42/f.tn;uP.mb.value=f.mb;uP.g.value=f.i%7;R.setRenderTarget(rt);R.render(S,cam);R.setRenderTarget(null);R.render(Sp,Cp);if(R.getContext().isContextLost())throw Error('GPU '+f.i);
+ const b=await new Promise(r=>R.domElement.toBlob(r,'image/jpeg',.95));for(let l=0;;l++){try{await fetch('/luu?i='+f.i,{method:'POST',body:b});break}catch(e){if(l>5)throw e;await new Promise(r=>setTimeout(r,400))}}}
+await fetch(`/xong?chan lệch ${LE.toFixed(3)} m, cử động nhanh nhất ${GI[0].toFixed(3)} m/khung (${GI[1]}, giây ${GI[2].toFixed(2)})`)
+</script>

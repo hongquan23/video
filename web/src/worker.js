@@ -11,7 +11,7 @@ import CHUNG from './chung.html';           // thanh chuyển phần mềm, lưu
 const WF = 'render.yml';
 const KC_WF = 'ke-chuyen.yml';        // phim người que (kênh Chuyện du học)
 const PH_WF = 'phim-hay.yml';         // phim hoạt hình 2D, máy dựng ở kho kenhgt247/Phim-hay
-const DN_WF = 'dat-nan.yml';          // kiểu Đất nặn của trang Anime, máy dựng ở dat_nan/. Mã phim bắt đầu bằng "dn"
+const DN_WF = 'dat-nan.yml';          // kiểu Đất nặn của trang Anime, máy dựng ở dat_nan_3d/. Mã phim bắt đầu bằng "dn"
 const AM_WF = 'anime.yml';            // phim anime vẽ bằng code, máy dựng ở anime/
 const KT_WF = 'kich-tinh.yml';        // phim kịch tính (tổng tài, thần y, xuyên không), máy dựng ở tong_tai/
 const enc = new TextEncoder();
@@ -439,7 +439,7 @@ export default {
       // ---------- PHIM ANIME (vẽ bằng code) ----------
       let am = p.match(/^\/am\/(?:([a-z0-9_]+)\.js|mau\/([a-z_]+)\.txt)$/);
       if (am) {
-        const r = await rawFile(env, am[1] ? `anime/${am[1]}.js` : am[2] === 'dat_nan' ? 'dat_nan/mau.txt' : `anime/mau/${am[2]}.txt`);
+        const r = await rawFile(env, am[1] ? `anime/${am[1]}.js` : am[2] === 'dat_nan' ? 'dat_nan_3d/mau.txt' : `anime/mau/${am[2]}.txt`);
         if (!r.ok) return new Response('Không có', { status: 404 });
         return new Response(r.body, { headers: { 'content-type': (am[1] ? 'text/javascript' : 'text/plain') + '; charset=utf-8', 'cache-control': 'private, max-age=300' } });
       }
