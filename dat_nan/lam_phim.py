@@ -31,7 +31,7 @@ def ve_phong(P, ds, thu):
         con = [i for i in ds if not os.path.exists(f'{thu}/{i:05d}.png')]
         if not con: break
         K = []
-        for i in con: m = dd.may(P, i / FPS); s = dd.cu_luc(P, i / FPS); K.append(dict(i=i, canh=s['canh'], bien=s['bien'], mau=noi.mau(s['canh'], s['buoi'], P['tong']), C=m['C'].tolist(), M=[*m['r'], *m['u'], *(-m['f'])], tn=m['tn'], ph=m['ph'], sk=m['sk'], toi=m['toi'], ngoi=m['ngoi'], w=1080 if m['sac'] else 720))
+        for i in con: m = dd.may(P, i / FPS); s = dd.cu_luc(P, i / FPS); K.append(dict(i=i, canh=s['canh'], bien=s['bien'], mau=noi.mau(s['canh'], s['buoi'], P['tong']), C=m['C'].tolist(), M=[*m['r'], *m['u'], *(-m['f'])], tn=m['tn'], ph=m['ph'], sk=m['sk'], toi=m['toi'], sx=m['fx'], vx=[v for x in (list(s['vi']) + [None])[:2] for v in ((s['vi'][x][0], 1) if x else (0, 0))], ng=[int(dd.vai(s, x)['dang'] == 'ngoi') if x else 0 for x in (list(s['vi']) + [None])[:2]], w=1080 if m['sac'] else 720))
         xong = threading.Event(); nhip = [time.time() + 180]; loi = []
         class X(http.server.BaseHTTPRequestHandler):
             def log_message(s, *a): pass
@@ -67,22 +67,23 @@ def nhoe(F, s):
     if s < 2.5: return cv2.GaussianBlur(F, (0, 0), s)
     k = max(2, int(s / 1.6)); h, w = F.shape[:2]; return cv2.resize(cv2.GaussianBlur(cv2.resize(F, (max(1, w // k), max(1, h // k)), interpolation=cv2.INTER_AREA), (0, 0), s / k), (w, h), interpolation=cv2.INTER_LINEAR)
 def chuan_bi(du_lieu, thu):
-    cv2.setNumThreads(1); nhan_vat.nap(); X0, Y0, w, h = (nhan_vat.TIN[k] for k in ('X0', 'Y0', 'W', 'H')); B.update(P=du_lieu['P'], mieng=du_lieu['mieng'], sub=du_lieu['sub'], thu=thu, ds={}, X0=X0, Y0=Y0, w=w, h=h, j=None)
+    cv2.setNumThreads(1); TIN = nhan_vat.nap(); X0, Y0, w, h = (TIN[k] for k in ('X0', 'Y0', 'W', 'H')); B.update(P=du_lieu['P'], mieng=du_lieu['mieng'], sub=du_lieu['sub'], thu=thu, w=w, h=h, kho={}, X0=(X0, 1725 - X0 - w))  # X0[1]: khi lật ngang
     x = np.arange(256) / 255; L = []
     for lo, hi in ((.030, -.045), (.008, 0), (-.016, .022)): v = np.clip(x + (1 - x) ** 2 * lo + x ** 2 * hi, 0, 1); L.append(v * .62 + v * v * (3 - 2 * v) * .38)
     B['lut'] = (np.dstack(L) * 255).round().astype(np.uint8); yy, xx = np.mgrid[-1:1:1920j, -1:1:1080j].astype(np.float32); B['vien'] = (1 - .34 * np.clip(xx * xx * .55 + yy * yy * .75 - .18, 0, 1))[..., None]
     rg = np.random.default_rng(7); B['hat'] = [cv2.resize(rg.normal(0, 3.0, (960, 540)).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR).round().astype(np.int16)[..., None] for _ in range(6)]
-    c, r = np.arange(w) + X0, np.arange(h) + Y0; B['nang'] = (np.interp(c, [380, 700, 1000, 1340], [1.10, 1.06, .90, .66])[None, :, None] * np.array([.93, .97, 1.03])).astype(np.float32)
-    B['den'] = (np.interp(r, [460, 760, 1000, 1500, 2150], [1.02, .90, .70, .60, .50])[:, None, None] * np.interp(c, [360, 620, 862, 1100, 1360], [.62, .95, 1.05, .95, .62])[None, :, None] * np.array([.90, .98, 1.04])).astype(np.float32); B['doc'] = np.linspace(1, .8, H, dtype=np.float32)[:, None, None]
+    r = np.arange(h) + Y0; B['nang'] = [(np.interp(c, [380, 700, 1000, 1340], [1.10, 1.06, .90, .66])[None, :, None] * np.array([.93, .97, 1.03])).astype(np.float32) for c in (np.arange(w) + x for x in B['X0'])]
+    B['den'] = [(np.interp(r, [460, 760, 1000, 1500, 2150], [1.02, .90, .70, .60, .50])[:, None, None] * np.interp(c, [360, 620, 862, 1100, 1360], [.62, .95, 1.05, .95, .62])[None, :, None] * np.array([.90, .98, 1.04])).astype(np.float32) for c in (np.arange(w) + x for x in B['X0'])]; B['doc'] = np.linspace(1, .8, H, dtype=np.float32)[:, None, None]
 def chieu(m, p): d = np.asarray(p, float) - m['C']; z = d @ m['f']; return W / 2 + H / 2 * (d @ m['r']) / (z * m['tn']), H / 2 - H / 2 * (d @ m['u']) / (z * m['tn'])
-def ech(j, toi):  # nhân vật đã phủ ánh sáng
-    ts, rung = dd.dien(B['P'], j, lambda t: B['mieng'][min(len(B['mieng']) - 1, int(t * 24))]); khoa = json.dumps(ts, sort_keys=True); buoi = dd.cu_luc(B['P'], j / FPS)['buoi']; khoa += str(toi) + buoi
-    if B['j'] != khoa:
-        r = nhan_vat.ve(**ts); a = r[..., 3]; w, h = B['w'], B['h']
-        if toi: r[..., :3] *= B['den']; v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 0], [0, 1, 15]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 4) * a)[..., None] * np.float32([95, 120, 130])
-        else: r[..., :3] *= B['nang'] * np.float32(noi.ECH[buoi]); v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 13], [0, 1, 10]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 5) * a)[..., None] * np.float32([48, 78, 98])
-        B['j'] = khoa; B['r'] = r
-    return B['r'], rung
+def nguoi(j, toi, ai, lat, chinh):  # nhân vật đã phủ ánh sáng
+    M = B['mieng'][ai]; ts, rung = dd.dien(B['P'], j, lambda t: M[min(len(M) - 1, int(t * 24))], ai); khoa = json.dumps(ts, sort_keys=True); buoi = dd.cu_luc(B['P'], j / FPS)['buoi']; khoa += f'{toi}{buoi}{lat}{chinh}'
+    if B['kho'].get(ai, [0])[0] != khoa:
+        r = nhan_vat.ve(**ts); r = r[:, ::-1].copy() if lat else r; r[..., :3] *= np.float32(nhan_vat.NV[ai]['mau']); a = r[..., 3]; w, h = B['w'], B['h']
+        if toi and not chinh: r[..., :3] *= B['den'][lat] * .34  # đứng ngoài vùng đèn rọi
+        elif toi: r[..., :3] *= B['den'][lat]; v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 0], [0, 1, 15]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 4) * a)[..., None] * np.float32([95, 120, 130])
+        else: r[..., :3] *= B['nang'][lat] * np.float32(noi.ECH[buoi]); v = np.clip(a - cv2.warpAffine(a, np.float32([[1, 0, 13], [0, 1, 10]]), (w, h)), 0, 1); r[..., :3] += (nhoe(v, 5) * a)[..., None] * np.float32([48, 78, 98])
+        B['kho'][ai] = khoa, r
+    return B['kho'][ai][1], rung
 def chu(F, cau, y, co=60, mau=(255, 255, 255), mo=1., day=5, net=700):
     while True:
         ft = ImageFont.truetype(PHONG, co); ft.set_variation_by_axes([net])
@@ -90,6 +91,14 @@ def chu(F, cau, y, co=60, mau=(255, 255, 255), mo=1., day=5, net=700):
         co -= 2
     n = cau.count('\n') + 1; t = max(0, int(y - co * n)); b = min(F.shape[0], int(y + co * n)); I = Image.fromarray(F[t:b, :, ::-1].copy()).convert('RGBA'); v = Image.new('RGBA', I.size, (0, 0, 0, 0))
     ImageDraw.Draw(v).text((W / 2, y - t), cau, font=ft, fill=(*mau, int(255 * mo)), stroke_width=day, stroke_fill=(12, 10, 16, int(255 * mo * .85)), anchor='mm', align='center', spacing=12); F[t:b] = np.asarray(Image.alpha_composite(I, v).convert('RGB'))[..., ::-1]
+def dat_nguoi(Q, i, ai, s, m, z, nh):  # đặt một nhân vật vào khung hình, đúng phối cảnh và độ nét
+    vx, lat = s['vi'][ai]; r, rung = nguoi(i, m['toi'], ai, lat, ai == s['chinh']); rx = np.cross((0, 1, 0), m['C'] - V3(vx, m['C'][1], 2.85)); rx /= np.linalg.norm(rx); mp = .001148 * nhan_vat.NV[ai]['cao']; w, h = B['w'], B['h']
+    goc = [V3(vx + rung * .0014, 0, 2.85) + rx * (x + B['X0'][lat] - 862) * mp + V3(0, 1, 0) * (nhan_vat.NV[ai]['chan'] + 2 - y - nhan_vat.nap(ai)['Y0']) * mp for x, y in ((0, 0), (w, 0), (w, h), (0, h))]; ds = np.float32([chieu(m, p) for p in goc]); x0, y0 = np.floor(np.maximum(ds.min(0) - 30, 0)).astype(int); x1, y1 = np.ceil(np.minimum(ds.max(0) + 30, (W, H))).astype(int)
+    if x1 > x0 + 2 and y1 > y0 + 2:
+        si = float(np.linalg.norm(ds[1] - ds[0])) / w; R = cv2.GaussianBlur(r, (0, 0), .5 / si) if si < .7 else r; f = cv2.warpPerspective(R, cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), ds - np.float32([x0, y0])), (int(x1 - x0), int(y1 - y0)), flags=cv2.INTER_LINEAR); f = nhoe(f, float(min(nh(np.float32(m['de'])), 12)))
+        if m['ph']: f *= (1 - nhoe(cv2.resize((z < m['de'] - .6).astype(np.float32), (W, H)), max(.8, float(min(nh(np.float32(1.05)), 12)) * .8)))[y0:y1, x0:x1, None]
+        v = Q[y0:y1, x0:x1]; v *= 1 - f[..., 3:]; v += f[..., :3]
+    return Q
 def khung(i):
     P = B['P']; t = i / FPS; m = dd.may(P, t); A = cv2.imread(f"{B['thu']}/{i:05d}.png", -1); q = A.shape[1] / W; z = A[..., 3].astype(np.float32) / 25.5; N = A[..., :3].astype(np.float32); nh = lambda z: np.abs(1 / np.maximum(z, .3) - 1 / m['fc']) * 22 * (.42 / m['tn'])
     c = np.minimum(nh(z), 16); c = nhoe(cv2.dilate(c, np.ones((5, 5))) if m['ph'] else c, 3 * q); L = (0, 2, 5, 10, 16); Q = N; lon = float(c.max()); truoc = N; nho = float(c.min())
@@ -98,20 +107,16 @@ def khung(i):
         G = nhoe(N, L[k + 1] * q); w = np.clip((c - L[k]) / (L[k + 1] - L[k]), 0, 1)[..., None]; Q = Q * (1 - w) + G * w
     if q != 1: Q = cv2.resize(Q, (W, H), interpolation=cv2.INTER_LINEAR)
     else: Q = Q.copy()
-    r, rung = ech(i, m['toi']); rx = np.cross((0, 1, 0), m['C'] - V3(0, m['C'][1], 2.85)); rx /= np.linalg.norm(rx); mp = .001148; w, h = B['w'], B['h']
-    goc = [V3(rung * .0014, 0, 2.85) + rx * (x + B['X0'] - 862) * mp + V3(0, 1, 0) * (2150 - y - B['Y0']) * mp for x, y in ((0, 0), (w, 0), (w, h), (0, h))]; ds = np.float32([chieu(m, p) for p in goc]); x0, y0 = np.floor(np.maximum(ds.min(0) - 30, 0)).astype(int); x1, y1 = np.ceil(np.minimum(ds.max(0) + 30, (W, H))).astype(int)
-    if x1 > x0 + 2 and y1 > y0 + 2:
-        si = float(np.linalg.norm(ds[1] - ds[0])) / w; R = cv2.GaussianBlur(r, (0, 0), .5 / si) if si < .7 else r; f = cv2.warpPerspective(R, cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), ds - np.float32([x0, y0])), (int(x1 - x0), int(y1 - y0)), flags=cv2.INTER_LINEAR); f = nhoe(f, float(min(nh(np.float32(m['de'])), 12)))
-        if m['ph']: f *= (1 - nhoe(cv2.resize((z < m['de'] - .6).astype(np.float32), (W, H)), max(.8, float(min(nh(np.float32(1.05)), 12)) * .8)))[y0:y1, x0:x1, None]
-        v = Q[y0:y1, x0:x1]; v *= 1 - f[..., 3:]; v += f[..., :3]
+    s = dd.cu_luc(P, t)
+    for ai in sorted(s['vi'], key=lambda x: x == s['chinh']): Q = dat_nguoi(Q, i, ai, s, m, z, nh)
     if m['toi']:
-        T4 = [chieu(m, V3(0, 3.6, 2.85) + m['r'] * x) for x in (-.13, .13)] + [chieu(m, V3(0, 0, 2.85) + m['r'] * x) for x in (.95, -.95)]; v = np.zeros((480, 270), np.float32); cv2.fillPoly(v, [np.int32(np.array(T4) / 4)], 1.); Q += cv2.resize(cv2.GaussianBlur(v, (0, 0), 7), (W, H))[..., None] * B['doc'] * np.float32([20, 27, 31])
+        T4 = [chieu(m, V3(m['fx'], 3.6, 2.85) + m['r'] * x) for x in (-.13, .13)] + [chieu(m, V3(m['fx'], 0, 2.85) + m['r'] * x) for x in (.95, -.95)]; v = np.zeros((480, 270), np.float32); cv2.fillPoly(v, [np.int32(np.array(T4) / 4)], 1.); Q += cv2.resize(cv2.GaussianBlur(v, (0, 0), 7), (W, H))[..., None] * B['doc'] * np.float32([20, 27, 31])
     if m['mb'] > .03: Q = cv2.blur(Q, (int(4 + 230 * min(1, m['mb'] * 1.5 * (1 - m['mb'] * .3))) | 1, 1))
     sg = cv2.GaussianBlur(np.clip(cv2.resize(Q, (270, 480), interpolation=cv2.INTER_AREA) - 168, 0, 99), (0, 0), 4); Q += cv2.resize(sg, (W, H)) * .55; Q *= B['vien']; F = cv2.LUT(np.clip(Q, 0, 255).astype(np.uint8), B['lut']); F = np.clip(F.astype(np.int16) + B['hat'][i % 6], 0, 255).astype(np.uint8); T = P['T']; mo = min(1, t / .35, max(0, (T - t) / .5))
     if mo < 1: F = (F * mo).astype(np.uint8)
     F[:96] = 0; F[-96:] = 0
     for a, b, cau, ai in B['sub']:
-        if a <= t < b: chu(F, cau, 1700, mau=(255, 214, 102) if ai == 'ket' else (255, 255, 255) if ai == 'ech' else (190, 226, 255), mo=min(1, (t - a) / .12 + .15) * mo); break
+        if a <= t < b: chu(F, cau, 1700, mau=(255, 214, 102) if ai == 'ket' else (255, 255, 255) if ai == 'ech' else (255, 222, 184) if ai in nhan_vat.NV else (190, 226, 255), mo=min(1, (t - a) / .12 + .15) * mo); break
     return F
 # ---------------- tiếng ----------------
 def cao_giong(x, sr, k=1.2): return np.frombuffer(subprocess.run([FF, '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', f'asetrate={int(sr * k)},aresample={sr},atempo={1 / k:.4f}', '-f', 'f32le', '-ac', '1', '-'], input=x.astype(np.float32).tobytes(), capture_output=True, check=True).stdout, np.float32).copy()
@@ -119,15 +124,16 @@ def got(x, sr):  # bỏ lặng đầu cuối, cân độ to
     h = sr // 100; e = np.sqrt((x[:len(x) // h * h].reshape(-1, h) ** 2).mean(1)); q = np.nonzero(e > .012)[0]
     if len(q): x = x[max(0, q[0] * h - sr // 25):min(len(x), (q[-1] + 1) * h + sr // 12)]
     return x * (.62 / max(.05, np.abs(x).max()))
-def mieng(P, V, sr):  # độ mở và bề rộng miệng cho từng khung 1/24 giây, chỉ khi Ếch nói
-    n = int(P['T'] * 24) + 2; M = [[0., .5] for _ in range(n)]; fr = np.fft.rfftfreq(4096, 1 / sr); t0, t1 = (fr >= 250) & (fr < 1000), (fr >= 1500) & (fr < 3200)
-    for a, j, ai, _ in P['noi']:
-        if ai != 'ech': continue
+def mieng(P, V, sr):  # độ mở và bề rộng miệng cho từng khung 1/24 giây, riêng từng nhân vật
+    n = int(P['T'] * 24) + 2; MM = {x: [[0., .5] for _ in range(n)] for x in nhan_vat.NV}; fr = np.fft.rfftfreq(4096, 1 / sr); t0, t1 = (fr >= 250) & (fr < 1000), (fr >= 1500) & (fr < 3200)
+    for a, j, ai, dt in P['noi']:
+        if ai not in MM or dt: continue
+        M = MM[ai]
         for k in range(int(a * 24), min(n, int((a + len(V[j]) / sr) * 24) + 1)):
             p = int((k / 24 - a) * sr)
             if not 0 <= p < len(V[j]): continue
             z = V[j][max(0, p - 700):p + 900]; f = np.abs(np.fft.rfft(z * np.hanning(len(z)), 4096)); u, v = f[t0].sum() + 1e-6, f[t1].sum() + 1e-6; M[k] = [round(float(min(1, np.sqrt((z * z).mean()) / .15) ** .8), 3), round(float(min(1, v / (u + v) * 1.7)), 2)]
-    return M
+    return MM
 def tieng(P, V, sr, ra):
     n = int(P['T'] * sr); A = np.zeros(n, np.float32); rg = np.random.default_rng(3); tt = lambda d: np.arange(int(d * sr)) / sr
     def dat(x, t0, g=1.):

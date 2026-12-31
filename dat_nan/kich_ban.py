@@ -8,7 +8,9 @@ MAT = [('votri', ['vô tri', 'ngố', 'ngáo', 'lú', 'mắt lệch', 'lệch', 
        ('gian', ['giận', 'tức', 'cáu', 'quát', 'bực', 'gắt']), ('buon', ['buồn', 'khóc', 'lo', 'lo lắng', 'thất vọng', 'tủi', 'mếu', 'xin lỗi', 'mệt']), ('nghiem', ['nghiêm túc', 'nghiêm', 'quyết tâm', 'trịnh trọng']),
        ('ngo', ['ngơ', 'ngơ ngác', 'tò mò', 'thắc mắc', 'khó hiểu', 'bối rối', 'nghi ngờ', 'hỏi']), ('vui', ['vui', 'cười', 'hớn hở', 'mừng', 'phấn khởi', 'hào hứng', 'tươi', 'hạnh phúc', 'hiền']), ('thuong', ['bình thường', 'thường', 'tự nhiên'])]
 DANG = [('goi', ['gọi điện', 'nghe điện thoại', 'nghe máy', 'nhấc máy', 'cầm điện thoại', 'gọi']), ('vay', ['vẫy tay', 'vẫy', 'chào', 'giơ tay']), ('om', ['ôm đầu', 'ôm mặt', 'vò đầu']), ('chi', ['chỉ tay', 'chỉ', 'trỏ']), ('ngoi', ['ngồi', 'ngồi xuống']), ('dung', ['đứng', 'đứng dậy', 'cúp máy', 'buông tay', 'tắt máy'])]
-ECH = ['ếch', 'cóc', 'nhái']; CHUONG = ['chuông', 'reo', 'điện thoại rung', 'đổ chuông']; LANG = ['im lặng', 'lặng', 'nín thở', 'dừng lại', 'khựng']
+# ai có hình: từ nhận ra trong VAI hoặc tên. Khớp với DN.hinh ở web/src/anime.html
+HINH = {'ech': ['ếch', 'cóc', 'nhái'], 'capy': ['capybara', 'capypara', 'capy', 'chuột lang']}; SEP = ['sếp', 'giám đốc', 'tổng giám đốc', 'ông chủ', 'trưởng phòng', 'quản lý', 'chủ tịch']; GIAU = ['giấu mặt', 'chỉ có tiếng', 'không hình']; GIONG = {'ech': 'Quốc Tuấn', 'capy': 'Phạm Tuyên', 'khac': 'Trúc Ly', 'ke': 'Thanh Bình'}
+CHUONG = ['chuông', 'reo', 'điện thoại rung', 'đổ chuông']; LANG = ['im lặng', 'lặng', 'nín thở', 'dừng lại', 'khựng']
 SO = {'một': 1, 'hai': 2, 'ba': 3, 'bốn': 4, 'năm': 5}
 GHEP = set('hôm nay|hôm qua|hôm kia|ngày mai|bây giờ|công ty|khách hàng|nhân viên|giám đốc|điện thoại|báo cáo|văn phòng|tại sao|vì sao|làm sao|thế nào|như thế|bao giờ|bao nhiêu|không phải|có thể|tăng lương|nghỉ việc|đi làm|đi ngủ|đầu tiên|cuối cùng|luôn luôn|bắt đầu|cảm ơn|xin lỗi|đồng nghiệp|cà phê|máy tính|cuộc họp|hạn cuối'.split('|'))
 def tim(t, B): return next((k for k, L in B if co(t, L)), None)
@@ -33,17 +35,21 @@ def chia(chu, n=5):  # phụ đề: ngắt theo dấu câu rồi theo số chữ
         else: G.append(x)
     return G or [chu]
 def doc(s, chon=''):  # chon: giọng của Ếch chọn trên web, thắng giọng ghi trong kịch bản
-    kb = {'ten': 'Phim đất nặn', 'nhip': [], 'ket': '', 'bao': [], 'bien': '', 'bai': ''}; N, bao = kb['nhip'], kb['bao']; ech = set(); giong = {}; dang = None; tiep = 0
+    kb = {'ten': 'Phim đất nặn', 'nhip': [], 'ket': '', 'bao': [], 'bien': '', 'bai': ''}; N, bao = kb['nhip'], kb['bao']; ai_ = {}; giong = {}; DA = {k: None for k in HINH}; tiep = 0
     D = [x.strip() for x in unicodedata.normalize('NFC', s).replace('\r', '').split('\n')]; coten = any(re.match(r'^[^:\[\]]{1,30}(\([^)]*\))?\s*:\s*\S', x) and not re.match(r'^(TÊN|VAI|CẢNH|KẾT|BIỂN|NHẠC|BÀI ĐĂNG)\b', x, re.I) for x in D)
-    def la_ech(t): return bo(t) in ech or co(bo(t), ECH)
+    def la(ten, ta=''):  # tên trong kịch bản -> nhân vật có hình, hoặc 'khac' (chỉ có tiếng). Mỗi hình chỉ một người dùng.
+        t = bo(ten); u = bo(ta)
+        if t in ai_: return ai_[t]
+        k = 'khac' if co(u, GIAU) else next((k for k, L in HINH.items() if co(u, L)), None) or next((k for k, L in HINH.items() if co(t, L)), None) or ('capy' if t in SEP or any(u == x or u.startswith(x + ' ') for x in SEP) else 'khac')
+        if k != 'ech' and k in ai_.values() and k != 'khac': bao.append(f'"{ten.strip()}" trùng hình với người khác, chỉ nghe tiếng'); k = 'khac'
+        ai_[t] = k; return k
     def them(chu, ngoac, ten, nguoi):
-        nonlocal dang
-        chu = chu.strip().strip('"“”'); m, d = doc_ngoac(ngoac or '', bao, chu) if nguoi == 'ech' else (None, None); t = bo(chu)
-        if not re.search(r'\w', chu): N.append(dict(k='lang', dai=1.8, mat=m or 'do', dang=d or dang or 'dung')); return
-        if nguoi == 'ech':
+        chu = chu.strip().strip('"“”'); m, d = doc_ngoac(ngoac or '', bao, chu) if nguoi in HINH else (None, None); t = bo(chu); dang = DA.get(nguoi if nguoi in HINH else 'ech')
+        if not re.search(r'\w', chu): N.append(dict(k='lang', dai=1.8, mat=m or 'do', dang=d or dang or 'dung', ai=nguoi if nguoi in HINH else None)); return
+        if nguoi in HINH:
             dang = d or (dang if dang in ('goi', 'ngoi') else 'goi' if re.search(r'xin nghe|^a ?lô|^alo', t) else 'vay' if re.match(r'(xin )?chào', t) else 'dung')
-            m = m or ('ngo' if chu.rstrip().endswith('?') else 'thuong')
-        N.append(dict(k='noi', loi=chu, ai=nguoi, ten=ten, giong=nguoi == 'ech' and chon or giong.get(bo(ten or ''), 'Quốc Tuấn' if nguoi == 'ech' else 'Trúc Ly' if nguoi == 'khac' else 'Thanh Bình'), mat=m, dang=dang or 'dung'))
+            m = m or ('ngo' if chu.rstrip().endswith('?') else 'thuong' if nguoi == 'ech' else 'gian' if chu.rstrip().endswith('!') else 'nghiem'); DA[nguoi] = dang
+        N.append(dict(k='noi', loi=chu, ai=nguoi, ten=ten, giong=nguoi == 'ech' and chon or giong.get(bo(ten or ''), GIONG[nguoi]), mat=m, dang=dang or 'dung'))
     for l in D:
         if not l or l.startswith(('#', '//', '```')): continue
         l = re.sub(r'\*\*|^[-•]\s+', '', l); m = re.match(r'^(TÊN(?: PHIM)?|VAI|CẢNH|KẾT|BIỂN|NHẠC|BÀI ĐĂNG|KIỂU|KHUNG)\s*\d*\s*[:.]\s*(.*)', l, re.I)
@@ -57,26 +63,26 @@ def doc(s, chon=''):  # chon: giọng của Ếch chọn trên web, thắng gi�
             elif k == 'VAI':
                 for p in v.split(';'):
                     a, _, b = p.partition('='); g = re.search(r'giọng\s+([^,;]+)', b, re.I)
-                    if co(bo(a + ' ' + b), ECH): ech.add(bo(a))
+                    if bo(a): la(a, re.sub(r'giọng\s+[^,;]+', '', b, flags=re.I))
                     if g: giong[bo(a)] = g[1].strip()
             elif k == 'CẢNH':
-                noi, _, ng = v.partition('|'); dang = None; ca, bu, muc = noi_.tim(bo(noi), co)
+                noi, _, ng = v.partition('|'); DA.update({k: None for k in DA}); ca, bu, muc = noi_.tim(bo(noi), co)
                 if muc: bao.append(f'Chưa có cảnh "{noi.strip()}", tạm dùng {noi_.TEN[ca]}')
                 for x in ng.split(','):
-                    if x.strip() and not la_ech(x): bao.append(f'Chưa có hình nhân vật "{x.strip()}", chỉ nghe tiếng')
-                N.append(dict(k='canh', canh=ca, buoi=bu))
+                    if x.strip() and la(x) == 'khac' and bo(x) not in giong: bao.append(f'Chưa có hình nhân vật "{x.strip()}", chỉ nghe tiếng')
+                N.append(dict(k='canh', canh=ca, buoi=bu, co=[la(x) for x in ng.split(',') if x.strip() and la(x) in HINH]))
             continue
         m = re.match(r'^\[(.+?)\]?$', l)
         if m:
-            t = bo(m[1]); ma, da = tim(t, MAT), tim(t, DANG); s_ = re.search(r'(\d+|một|hai|ba|bốn|năm) giây', t); gi = min(5., float(SO.get(s_[1]) or s_[1])) if s_ else None
-            if co(t, CHUONG): N.append(dict(k='chuong', dai=1.75, dang='dung', mat='ngo')); dang = None
-            elif co(t, LANG): N.append(dict(k='lang', dai=(gi or 2.2) + .6, mat=ma or 'do', dang=da or ('ngoi' if dang == 'ngoi' else 'dung'))); dang = None if dang == 'goi' else dang
-            elif ma or da: dang = da or dang; N.append(dict(k='lang', dai=gi or 1.5, mat=ma or 'thuong', dang=dang or 'dung', nhe=1))
+            q = re.match(r'^([^:]{1,30}):', m[1]); ai = la(q[1]) if q else None; ai = ai if ai in HINH else None; dang = DA[ai or 'ech']; t = bo(m[1]); ma, da = tim(t, MAT), tim(t, DANG); s_ = re.search(r'(\d+|một|hai|ba|bốn|năm) giây', t); gi = min(5., float(SO.get(s_[1]) or s_[1])) if s_ else None
+            if co(t, CHUONG): N.append(dict(k='chuong', dai=1.75, dang='dung', mat='ngo', ai='ech')); DA['ech'] = None
+            elif co(t, LANG): N.append(dict(k='lang', dai=(gi or 2.2) + .6, mat=ma or 'do', dang=da or ('ngoi' if dang == 'ngoi' else 'dung'), ai=ai)); DA[ai or 'ech'] = None if dang == 'goi' else da or dang
+            elif ma or da: dang = da or dang; DA[ai or 'ech'] = dang; N.append(dict(k='lang', dai=gi or 1.5, mat=ma or 'thuong', dang=dang or 'dung', nhe=1, ai=ai or 'ech'))
             else: bao.append(f'Hành động "{m[1][:40]}" máy chưa diễn được, bỏ qua')
             continue
         m = re.match(r'^([^:()\[\]]{1,30}?)\s*(?:\(([^)]*)\))?\s*:\s*(.+)$', l) if coten else None
         if m and bo(m[1]) in ('kể', 'người kể', 'lời kể'): them(m[3], None, m[1], 'ke')
-        elif m and (la_ech(m[1])): them(m[3], m[2], m[1], 'ech')
+        elif m and la(m[1]) in HINH: them(m[3], m[2], m[1], la(m[1]))
         elif m: them(m[3], None, m[1], 'khac'); bao.append(f'"{m[1]}" chưa có hình, chỉ nghe tiếng') if f'"{m[1]}" chưa có hình, chỉ nghe tiếng' not in bao else 0
         elif coten: bao.append(f'Dòng "{l[:40]}" không rõ ai nói, bỏ qua')
         else:
