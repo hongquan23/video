@@ -77,7 +77,7 @@ def khung(i):
     if mo < 1: F = (F * mo).astype(np.uint8)
     F[:96] = 0; F[-96:] = 0
     for a, b, cau, ai in B['sub']:
-        if a <= t < b: chu(F, cau, 1700, mau=(255, 214, 102) if ai == 'ket' else (255, 255, 255) if ai == 'ech' else (255, 222, 184) if ai in dd.NV else (190, 226, 255), mo=min(1, (t - a) / .12 + .15) * mo); break
+        if a <= t < b: chu(F, cau, 1700, mau=(255, 214, 102) if ai == 'ket' else (255, 255, 255) if ai == 'ech' else {'meo': (255, 200, 206), 'luoi': (206, 240, 196)}.get(ai, (255, 222, 184)) if ai in dd.NV else (190, 226, 255), mo=min(1, (t - a) / .12 + .15) * mo); break
     return F
 # ---------------- tiếng ----------------
 def cao_giong(x, sr, k=1.2): return np.frombuffer(subprocess.run([FF, '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', f'asetrate={int(sr * k)},aresample={sr},atempo={1 / k:.4f}', '-f', 'f32le', '-ac', '1', '-'], input=x.astype(np.float32).tobytes(), capture_output=True, check=True).stdout, np.float32).copy()

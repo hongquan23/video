@@ -2,13 +2,14 @@
 import numpy as np
 import noi as noi_
 from kich_ban import chia
-NV = ('ech', 'capy'); ss = lambda a, b, x: (lambda k: k * k * (3 - 2 * k))(np.clip((x - a) / (b - a), 0, 1))
+NV = ('ech', 'capy', 'meo', 'luoi'); ss = lambda a, b, x: (lambda k: k * k * (3 - 2 * k))(np.clip((x - a) / (b - a), 0, 1))
 FPS = 24; V3 = lambda *a: np.array(a, float); lp = lambda a, b, k: np.asarray(a, float) * (1 - k) + np.asarray(b, float) * k; em = lambda t, a, b: float(ss(a, b, t))
 # mỗi dáng cần bề ngang bao nhiêu (tâm, nửa rộng) để tay không bị cắt
 RONG = dict(dung=(0, .55), vay=(-.15, .70), goi=(-.05, .60), om=(0, .69), chi=(-.20, .76), ngoi=(0, .58)); RONG_CAPY = dict(dung=(0, .57), vay=(-.10, .68), goi=(-.03, .60), om=(0, .72), chi=(-.18, .80), ngoi=(0, .56))
 RONG3 = dict(vao=.80, chay=.80, ra=.80, nga=1.0, mua=.80, nhay=.70, vai=.72, nanh=.68, giam=.62, ngu=.58); DI = ('vao', 'chay', 'ra', 'nga', 'mua')  # dáng cần nhiều chỗ thì lấy cảnh rộng
 LECH = .62  # hai người đứng cách giữa phòng bao xa (mét): Ếch bên phải, người kia bên trái
-NGHE = dict(ech=dict(gian='buon', ngac='ngo'), capy=dict(votri='canloi', do='canloi', canloi='canloi', tutin='nghi', vui='thuong', buon='nghiem'))  # người nghe tỏ vẻ gì
+NGHE = dict(ech=dict(gian='buon', ngac='ngo'), capy=dict(votri='canloi', do='canloi', canloi='canloi', tutin='nghi', vui='thuong', buon='nghiem'), meo=dict(gian='do', ngac='ngo', votri='canloi', vui='thuong'), luoi=dict(gian='thuong', ngac='thuong', canloi='thuong', vui='vui'))  # người nghe tỏ vẻ gì
+NEN = dict(ech='ngo', capy='nghiem', meo='do', luoi='thuong')  # lúc nghe thường thì mặt thế nào
 LUI = 1.6  # máy lùi ra bao nhiêu: 1 = Ếch cao 70% khung hình, 1.3 = 55%, 1.6 = 45%
 NGHI = .75; NGA = (1.60, 2.05)  # nghỉ giữa hai câu (giây); cú ngã: mông rồi lưng chạm sàn lúc nào. Khớp với nga() ở web/dien.js
 def chon_nhan(N):  # điểm nhấn: người viết đánh dấu thì theo, không thì tự chọn 1-3 chỗ, ưu tiên câu chốt, cú ngã, chỗ cạn lời, ngạc nhiên
@@ -22,14 +23,14 @@ def dan_vai(N):  # mỗi cảnh có những ai đứng trong phòng; gọi đi�
     for n in N:
         if n['k'] == 'canh' or hien is None: hien = list(dict.fromkeys(n.get('co', []) if n['k'] == 'canh' else [])); goi = False
         if n['k'] != 'canh':
-            if n.get('ai') == 'ech': goi = n['dang'] == 'goi'
-            if n.get('ai') in NV and n['ai'] not in hien and not (goi and n['ai'] != 'ech'): hien.append(n['ai'])
+            if n.get('ai') in NV: goi = n['ai'] if n['dang'] == 'goi' and goi in (False, n['ai']) else False if goi == n['ai'] else goi
+            if n.get('ai') in NV and n['ai'] not in hien and not (goi and n['ai'] != goi): hien.append(n['ai'])
         n['co'] = hien
     for n in N:
         if not n['co']: n['co'].append('ech')
         del n['co'][2:]
 def be_rong(s):  # tâm và nửa bề ngang cần thấy, tính từ chỗ đứng
-    d = s['dang']; h = -np.sign(s['vi'][s['chinh']]); cx, hw = (0, RONG3[d]) if d in RONG3 else (RONG_CAPY if s['chinh'] == 'capy' else RONG)[d]; return (abs(cx) * h if d == 'chi' else -abs(cx) * h if d == 'vay' else 0) if h and d in ('chi', 'vay') else cx, hw
+    d = s['dang']; h = -np.sign(s['vi'][s['chinh']]); cx, hw = (0, RONG3[d]) if d in RONG3 else (RONG if s['chinh'] == 'ech' else RONG_CAPY)[d]; return (abs(cx) * h if d == 'chi' else -abs(cx) * h if d == 'vay' else 0) if h and d in ('chi', 'vay') else cx, hw
 def xep(kb, dai):
     """dai: độ dài từng câu nói (giây) theo thứ tự. Trả về phim: T, noi, cu (cú máy), sub, am."""
     N = kb['nhip']; t = 1.35; j = 0; S = []; P = dict(noi=[], cu=S, am=[], sub=[]); toi = 0; dem = 0; truoc = None; coi = [n for n in N if n['k'] != 'canh']; o = (0, 'sang'); moi_noi = False; T_ = {}; cach = 0; moi_canh = 0; dan_vai(N); chon_nhan(N); an = set(); P.update(rung=[], khe=[]); giu = 0
@@ -51,7 +52,7 @@ def xep(kb, dai):
         if ai in an and trong and d not in ('vao', 'chay'): d = 'vao'  # đã đi ra mà nói tiếp thì đi vào lại
         vao = d in ('vao', 'chay') and trong; an_ = set(an) - ({ai} if vao else set()); doi = hai and not an_
         if n['k'] == 'noi':
-            nh = bool(n.get('nhan')) and trong; som = nh and d not in ('vao', 'chay', 'nga') and not dau; t += (.9 if dau else 1.35) * vao + .8 * som + .3 * (nh and d == 'nga'); x = dai[j]; j += 1; a = t; b = a + x; hoi = sau and sau['k'] == 'noi' and n['ai'] == sau['ai'] == 'ech' and n['dang'] == sau['dang'] == 'goi'  # chờ đầu dây bên kia nói
+            nh = bool(n.get('nhan')) and trong; som = nh and d not in ('vao', 'chay', 'nga') and not dau; t += (.9 if dau else 1.35) * vao + .8 * som + .3 * (nh and d == 'nga'); x = dai[j]; j += 1; a = t; b = a + x; hoi = sau and sau['k'] == 'noi' and n['ai'] == sau['ai'] in NV and n['dang'] == sau['dang'] == 'goi'  # chờ đầu dây bên kia nói
             P['noi'].append((a, j - 1, n['ai'], d == 'goi' and n['ai'] not in hien and n['ai'] != 'ke')); P['sub'].append((a, b, n['loi'], j - 1, n['ai'])); t = b + (1.2 if hoi else NGHI) + .7 * nh; d0 = a - (1.6 if vao else 1.2 if som else .25 if hoi else .35); t += {'ra': 1.9, 'nga': NGA[1] + 1.0}.get(d, 0) if trong else 0; P['khe'] += [j - 1] if som and m == 'ngac' else []
             if not trong and S: m = S[-1]['mat'] if S[-1]['mat'] in ('buon', 'do') else 'ngo'
             m = m or 'thuong'
@@ -86,10 +87,10 @@ def xep(kb, dai):
         if c == 'dap': P['am'].append(('dap', a + (b - a) * .45))
         if c == 'roi': P['am'] += [('tat', a + .55)] + [('de', a + q) for q in (1.0, 1.65, 2.3) if a + q < b]
         moi_noi = False; cach = 0 if c in ('doi', 'mo') else cach + 1; T_[ai] = d if d in ('goi', 'ngu') else 'ngoi' if trong and n.get('ngoi') else 'dung'; G_ = P.setdefault('_g', {}); G_[ai] = bool(n.get('ngoi')) if trong and n.get('ai') == ai else G_.get(ai, False) and d == 'ngoi'; kia = next((x for x in hien if x != ai), None)
-        phu = None if kia is None else dict(ai=kia, dang=T_.get(kia, 'dung'), ngoi=G_.get(kia, False), mat=NGHE[kia].get(m, 'ngo' if kia == 'ech' else 'nghiem') if n.get('ai') == ai and k == 'noi' else 'ngo' if kia == 'ech' else 'nghiem')
+        phu = None if kia is None else dict(ai=kia, dang=T_.get(kia, 'dung'), ngoi=G_.get(kia, False), mat=NGHE[kia].get(m, NEN[kia]) if n.get('ai') == ai and k == 'noi' else NEN[kia])
         S.append(dict(chinh=ai, phu=phu, vi={x: (LECH if x == 'ech' or 'ech' not in hien and q else -LECH) if hai else 0. for q, x in enumerate(hien)}, vang=sorted(an_), ngoi=G_[ai], moi=not S or (S[-1]['canh'], S[-1]['buoi']) != o or moi_canh != S[-1]['canh_so'], canh_so=moi_canh, canh=o[0], buoi=o[1], bien=kb['bien'] or noi_.BIEN[o[0]], c=c, t0=d0 if S else 0., t1=None, a=a, b=b, dang=d, mat=m, k=k, ai=n.get('ai'), toi=2 if c == 'roi' and not bat else toi, lia_vao=lia, lia_ra=False, nhan=nh, tiep=tiep, dau=S[-1]['dau'] if tiep else 1 if len(S) % 2 else -1, lech=c == 'roi' and (sau or {}).get('mat') == 'votri' or m == 'votri' and c == 'roi')); truoc = c
         an = an_ | ({ai} if d == 'ra' and trong else set()); moc = (b + (.05 if d == 'nga' else .1) if k == 'noi' else a) if d in ('ra', 'nga') else d0
-        if trong and d in ('vao', 'chay', 'ra'): u_ = {'capy': (.17, .11)}.get(ai, (.27, .17))[d == 'chay']; P['am'] += [('buoc', (P.get('vao', 0) if dau else moc) + q * u_, .05 if ai == 'ech' else .08) for q in range(1, int((1.7 if d == 'ra' else 2.1 if d == 'vao' else 1.0) / u_))]
+        if trong and d in ('vao', 'chay', 'ra'): u_ = {'ech': (.27, .17), 'luoi': (.22, .13)}.get(ai, (.17, .11))[d == 'chay']; P['am'] += [('buoc', (P.get('vao', 0) if dau else moc) + q * u_, .05 if ai in ('ech', 'meo') else .08) for q in range(1, int((1.7 if d == 'ra' else 2.1 if d == 'vao' else 1.0) / u_))]
         if trong and d == 'nga': S[-1]['nga_t'] = moc + NGA[1]; P['am'] += [('dap', moc + NGA[0]), ('bich', moc + NGA[1])]; P['rung'].append(moc + NGA[1])
         if trong and d == 'giam': P['am'] += [('buoc', d0 + .12 + .34 * (q + .8), .22) for q in range(max(3, int((max(b - d0, 1.1)) / .34)))]
     K0 = t + .15; P['T'] = K0 + (2.3 if kb['ket'] else .9); S[-1]['t1'] = P['T']
